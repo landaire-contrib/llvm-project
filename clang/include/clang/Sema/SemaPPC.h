@@ -61,6 +61,11 @@ public:
                              const SmallVectorImpl<SourceLocation> &Locs,
                              SmallVectorImpl<SmallString<64>> &NewParams,
                              SourceLocation AttrLoc);
+
+  // Check the vector arguments of __builtin_vmx128_vpermwi/vrlimi: 16-byte
+  // vectors of one type, which is also the result type.
+  bool BuiltinVMX128WordMove(CallExpr *TheCall, unsigned NumArgs,
+                             unsigned NumVecArgs);
 };
 } // namespace clang
 
