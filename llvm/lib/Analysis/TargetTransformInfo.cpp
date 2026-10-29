@@ -932,6 +932,10 @@ TargetTransformInfo::getMaxInterleaveFactor(ElementCount VF,
   return TTIImpl->getMaxInterleaveFactor(VF, HasUnorderedReductions);
 }
 
+bool TargetTransformInfo::preferVectorizationCodeSizeCost() const {
+  return TTIImpl->preferVectorizationCodeSizeCost();
+}
+
 TargetTransformInfo::OperandValueInfo
 TargetTransformInfo::getOperandInfo(const Value *V) {
   OperandValueKind OpInfo = OK_AnyValue;

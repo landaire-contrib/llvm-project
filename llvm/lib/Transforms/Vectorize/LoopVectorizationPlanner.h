@@ -723,7 +723,10 @@ public:
                      const LoopVectorizeHints *Hints, bool OptForSize)
       : TTI(TTI), Legal(Legal), TheLoop(TheLoop), F(F), PSE(PSE), DB(DB),
         ORE(ORE), Hints(Hints),
-        CostKind(F.hasMinSize() ? TTI::TCK_CodeSize : TTI::TCK_RecipThroughput),
+        CostKind(F.hasMinSize() || (F.hasOptSize() &&
+                                    TTI.preferVectorizationCodeSizeCost())
+                     ? TTI::TCK_CodeSize
+                     : TTI::TCK_RecipThroughput),
         OptForSize(OptForSize) {
     initializeVScaleForTuning();
   }
