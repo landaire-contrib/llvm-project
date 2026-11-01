@@ -390,7 +390,7 @@ def IsPPC32 : Predicate<"!Subtarget->isPPC64()">;
 def IsPPC64 : Predicate<"Subtarget->isPPC64()">;
 // The Xbox 360 runs in 32-bit mode, where CA is the carry out of the low word.
 def HasCarry32 : Predicate<"!Subtarget->isPPC64() || Subtarget->isXbox360()">;
-def UsesPPC64ABI : Predicate<"Subtarget->usesPPC64ABI()">;
+def Has64BitAddresses : Predicate<"Subtarget->has64BitAddresses()">;
 def IsBookE  : Predicate<"Subtarget->isBookE()">;
 def IsNotBookE  : Predicate<"!Subtarget->isBookE()">;
 def HasOnlyMSYNC : Predicate<"Subtarget->hasOnlyMSYNC()">;
@@ -451,7 +451,7 @@ def NotAIX : Predicate<"!Subtarget->isAIXABI()">;
 //===----------------------------------------------------------------------===//
 
 defvar PPC32 = DefaultMode;
-def PPC64 : HwMode<[UsesPPC64ABI]>;
+def PPC64 : HwMode<[Has64BitAddresses]>;
 
 // Since new processors generally contain a superset of features of those that
 // came before them, the idea is to make implementations of new processors
