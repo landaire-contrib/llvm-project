@@ -1,8 +1,8 @@
 // REQUIRES: powerpc-registered-target
-// RUN: %clang_cc1 -triple powerpc64-unknown-xbox360 -fsyntax-only -verify %s
+// RUN: %clang_cc1 -triple powerpc64-unknown-xbox360-ilp32 -fsyntax-only -verify %s
 // RUN: %clang_cc1 -triple powerpc64-unknown-linux-gnu -target-feature +altivec \
 // RUN:   -target-feature +vmx128 -fsyntax-only -verify %s
-// RUN: not %clang_cc1 -triple powerpc64-unknown-xbox360 -target-feature -vmx128 \
+// RUN: not %clang_cc1 -triple powerpc64-unknown-xbox360-ilp32 -target-feature -vmx128 \
 // RUN:   -fsyntax-only %s 2>&1 | FileCheck %s --check-prefix=NOVMX128 \
 // RUN:   --implicit-check-not="error: argument value"
 
