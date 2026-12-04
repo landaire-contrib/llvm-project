@@ -42,9 +42,11 @@
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/StackMaps.h"
+#include "llvm/CodeGen/WinEHFuncInfo.h"
 #include "llvm/CodeGen/TargetLoweringObjectFileImpl.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DiagnosticInfo.h"
+#include "llvm/IR/EHPersonalities.h"
 #include "llvm/IR/GlobalValue.h"
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/Module.h"
@@ -233,9 +235,16 @@ class PPCLinuxAsmPrinter : public PPCAsmPrinter {
   /// prologue, none for a function that gets no entry.
   std::optional<MCSymbol *> Xbox360PrologEnd;
 
+  /// Xbox 360: the scope table of the function being emitted when it has
+  /// structured exception handling; the word before the function points to it.
+  MCSymbol *Xbox360ScopeTable = nullptr;
+
   bool emitsXbox360FunctionTable() const;
+  bool usesXbox360SEH() const;
   std::optional<MCSymbol *> markXbox360PrologEnd();
   void emitXbox360FunctionTableEntry(const MCSymbol *PrologEnd);
+  void emitXbox360HandlerWords();
+  void emitXbox360ScopeTable();
 
 public:
   static char ID;
@@ -250,11 +259,15 @@ public:
 
   bool runOnMachineFunction(MachineFunction &MF) override {
     bool Changed = PPCAsmPrinter::runOnMachineFunction(MF);
-    // The entry follows the function, as its other metadata does.
+    // The scope table and the entry follow the function, as its other
+    // metadata does.
+    if (Xbox360ScopeTable)
+      emitXbox360ScopeTable();
     if (Xbox360PrologEnd) {
       emitXbox360FunctionTableEntry(*Xbox360PrologEnd);
       Xbox360PrologEnd.reset();
     }
+    Xbox360ScopeTable = nullptr;
     return Changed;
   }
 
@@ -2032,6 +2045,9 @@ void PPCLinuxAsmPrinter::emitStartOfAsmFile(Module &M) {
 }
 
 void PPCLinuxAsmPrinter::emitFunctionEntryLabel() {
+  if (usesXbox360SEH())
+    emitXbox360HandlerWords();
+
   // linux/ppc32 - Normal entry label.
   if (!Subtarget->usesPPC64ABI() &&
       (!isPositionIndependent() ||
@@ -2317,6 +2333,10 @@ bool PPCLinuxAsmPrinter::emitsXbox360FunctionTable() const {
 /// (RUNTIME_FUNCTION_TYPE): an ordinary function without a language handler.
 static constexpr uint32_t Xbox360FunctionTypeNoHandler = 1;
 
+/// Function type of an entry of the Xbox 360 function table: a function whose
+/// language handler and handler data are the two words before it.
+static constexpr uint32_t Xbox360FunctionTypeHandler = 3;
+
 /// The longest prologue that an Xbox 360 function table entry describes, in
 /// instructions.
 static constexpr uint64_t Xbox360MaxPrologLength = 255;
@@ -2402,8 +2422,10 @@ void PPCLinuxAsmPrinter::emitXbox360FunctionTableEntry(
     return MCBinaryExpr::createLShr(
         MCBinaryExpr::createSub(Ref(To), Ref(Begin), Ctx), Constant(2), Ctx);
   };
+  uint32_t Type = Xbox360ScopeTable ? Xbox360FunctionTypeHandler
+                                    : Xbox360FunctionTypeNoHandler;
   const MCExpr *Word = MCBinaryExpr::createOr(
-      Constant(Xbox360FunctionTypeNoHandler << 30),
+      Constant(Type << 30),
       MCBinaryExpr::createShl(Instructions(End), Constant(8), Ctx), Ctx);
   if (PrologEnd)
     Word = MCBinaryExpr::createOr(Word, Instructions(PrologEnd), Ctx);
@@ -2426,6 +2448,99 @@ void PPCLinuxAsmPrinter::emitXbox360FunctionTableEntry(
   OutStreamer->emitValueToAlignment(Align(4));
   OutStreamer->emitValue(Ref(Begin), 4);
   OutStreamer->emitValue(Word, 4);
+  OutStreamer->popSection();
+}
+
+// Structured exception handling on the Xbox 360: a function with the
+// __C_specific_handler personality has function type 3 in its function table
+// entry, and the two words before it are the language handler and its data,
+// a scope table (SCOPE_TABLE in the kernel's rtl.h): a count, then for each
+// scope the address of its first instruction, the address after its last,
+// the filter function and the address of the __except block, all absolute.
+// The handler calls the filter of each scope that holds the faulting address,
+// innermost first, through __C_ExecuteExceptionFilter (EXCEPTION_POINTERS in
+// r3, the filter's address in r4 and the establisher frame in r5); a positive
+// result unwinds to the __except block, which runs with the exception code in
+// r3. A scope covers the code ranges of its state that WinEHFuncInfo records
+// (the invokes): synchronous exceptions only. A function with the personality
+// and no scope gets no handler.
+bool PPCLinuxAsmPrinter::usesXbox360SEH() const {
+  const Function &F = MF->getFunction();
+  const WinEHFuncInfo *Info = MF->getWinEHFuncInfo();
+  return emitsXbox360FunctionTable() && F.hasPersonalityFn() &&
+         classifyEHPersonality(F.getPersonalityFn()) ==
+             EHPersonality::MSVC_TableSEH &&
+         Info && !Info->SEHUnwindMap.empty();
+}
+
+void PPCLinuxAsmPrinter::emitXbox360HandlerWords() {
+  const Function &F = MF->getFunction();
+  const auto *Personality =
+      cast<GlobalValue>(F.getPersonalityFn()->stripPointerCasts());
+  Xbox360ScopeTable = OutContext.createTempSymbol("scope_table");
+  OutStreamer->emitValue(MCSymbolRefExpr::create(getSymbol(Personality),
+                                                 OutContext),
+                         4);
+  OutStreamer->emitValue(MCSymbolRefExpr::create(Xbox360ScopeTable, OutContext),
+                         4);
+}
+
+void PPCLinuxAsmPrinter::emitXbox360ScopeTable() {
+  const Function &F = MF->getFunction();
+  const WinEHFuncInfo &Info = *MF->getWinEHFuncInfo();
+  struct Scope {
+    const MCSymbol *Begin;
+    const MCSymbol *End;
+    const MCSymbol *Filter;
+    const MCSymbol *Handler;
+  };
+  SmallVector<Scope, 8> Scopes;
+  const char *Unsupported = nullptr;
+  for (const MachineBasicBlock &MBB : *MF) {
+    for (const MachineInstr &MI : MBB) {
+      if (!MI.isEHLabel())
+        continue;
+      auto It = Info.LabelToStateMap.find(MI.getOperand(0).getMCSymbol());
+      if (It == Info.LabelToStateMap.end())
+        continue;
+      const MCSymbol *Begin = It->first;
+      auto [State, End] = It->second;
+      // The range is in every scope from its own state outward.
+      for (; State != -1 && !Unsupported;
+           State = Info.SEHUnwindMap[State].ToState) {
+        const SEHUnwindMapEntry &Entry = Info.SEHUnwindMap[State];
+        if (Entry.IsFinally || !Entry.Filter) {
+          Unsupported = "an Xbox 360 scope needs a filter function; the "
+                        "runtime has no catch-all scope, and the target has "
+                        "no termination handlers";
+        } else {
+          const auto *Handler = cast<MachineBasicBlock *>(Entry.Handler);
+          Scopes.push_back(
+              {Begin, End, getSymbol(Entry.Filter), Handler->getSymbol()});
+        }
+      }
+    }
+  }
+  // The handler word refers to the table, which is emitted empty then.
+  if (Unsupported) {
+    F.getContext().diagnose(DiagnosticInfoUnsupported(F, Unsupported));
+    Scopes.clear();
+  }
+
+  auto Ref = [&](const MCSymbol *Symbol) {
+    return MCSymbolRefExpr::create(Symbol, OutContext);
+  };
+  OutStreamer->pushSection();
+  OutStreamer->switchSection(MF->getSection());
+  OutStreamer->emitValueToAlignment(Align(4));
+  OutStreamer->emitLabel(Xbox360ScopeTable);
+  OutStreamer->emitInt32(Scopes.size());
+  for (const Scope &S : Scopes) {
+    OutStreamer->emitValue(Ref(S.Begin), 4);
+    OutStreamer->emitValue(Ref(S.End), 4);
+    OutStreamer->emitValue(Ref(S.Filter), 4);
+    OutStreamer->emitValue(Ref(S.Handler), 4);
+  }
   OutStreamer->popSection();
 }
 

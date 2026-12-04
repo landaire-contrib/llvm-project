@@ -168,6 +168,12 @@ public:
 
   bool enableShrinkWrapping(const MachineFunction &MF) const override;
 
+  /// The offset of an escaped local (llvm.localescape) from the stack pointer
+  /// at entry of its function, which an SEH filter receives as the
+  /// establisher frame.
+  StackOffset getNonLocalFrameIndexReference(const MachineFunction &MF,
+                                             int FI) const override;
+
   /// Methods used by shrink wrapping to determine if MBB can be used for the
   /// function prologue/epilogue.
   bool canUseAsPrologue(const MachineBasicBlock &MBB) const override;

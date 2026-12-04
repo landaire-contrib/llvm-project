@@ -3076,6 +3076,20 @@ bool PPCFrameLowering::enableShrinkWrapping(const MachineFunction &MF) const {
   return !Subtarget.is32BitELFABI() && !Subtarget.isXbox360();
 }
 
+StackOffset
+PPCFrameLowering::getNonLocalFrameIndexReference(const MachineFunction &MF,
+                                                 int FI) const {
+  // Frame object offsets are relative to the stack pointer at entry
+  // (PPCRegisterInfo::eliminateFrameIndex adds the frame size for accesses
+  // through r1). A realigned frame places its locals at a distance from the
+  // entry stack pointer that is known only at run time.
+  if (MF.getSubtarget().getRegisterInfo()->hasStackRealignment(MF) &&
+      !MF.getFrameInfo().isFixedObjectIndex(FI))
+    report_fatal_error("an escaped local of a realigned frame has no fixed "
+                       "offset from the entry stack pointer");
+  return StackOffset::getFixed(MF.getFrameInfo().getObjectOffset(FI));
+}
+
 void PPCFrameLowering::updateCalleeSaves(const MachineFunction &MF,
                                          BitVector &SavedRegs) const {
   // The AIX ABI uses traceback tables for EH which require that if callee-saved

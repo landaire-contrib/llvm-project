@@ -3350,6 +3350,20 @@ bool PPCInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
   }
 
     // FIXME: Maybe we can expand it in 'PowerPC Expand Atomic' pass.
+  case PPC::LOCAL_RECOVER_ADDR:
+  case PPC::LOCAL_RECOVER_ADDR8: {
+    // lis and addi with the halves of the escaped local's offset.
+    bool Is64 = MI.getOpcode() == PPC::LOCAL_RECOVER_ADDR8;
+    Register Reg = MI.getOperand(0).getReg();
+    MCSymbol *Offset = MI.getOperand(1).getMCSymbol();
+    BuildMI(MBB, MI, DL, get(Is64 ? PPC::LIS8 : PPC::LIS), Reg)
+        .addSym(Offset, PPCII::MO_HA);
+    BuildMI(MBB, MI, DL, get(Is64 ? PPC::ADDI8 : PPC::ADDI), Reg)
+        .addReg(Reg, RegState::Kill)
+        .addSym(Offset, PPCII::MO_LO);
+    MI.eraseFromParent();
+    return true;
+  }
   case PPC::CFENCE:
   case PPC::CFENCE8: {
     auto Val = MI.getOperand(0).getReg();

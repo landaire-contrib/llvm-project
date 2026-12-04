@@ -1737,6 +1737,17 @@ PPCRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   // Get the frame index.
   int FrameIndex = MI.getOperand(FIOperandNum).getIndex();
 
+  // An escaped local (llvm.localescape) is an offset without a register, from
+  // the stack pointer at entry of the function, that the parent's SEH helpers
+  // add to the establisher frame.
+  if (MI.getOpcode() == TargetOpcode::LOCAL_ESCAPE) {
+    MI.getOperand(FIOperandNum).ChangeToImmediate(
+        getFrameLowering(MF)
+            ->getNonLocalFrameIndexReference(MF, FrameIndex)
+            .getFixed());
+    return false;
+  }
+
   // Get the frame pointer save index.  Users of this index are primarily
   // DYNALLOC instructions.
   PPCFunctionInfo *FI = MF.getInfo<PPCFunctionInfo>();
