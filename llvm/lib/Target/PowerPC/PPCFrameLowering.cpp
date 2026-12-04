@@ -309,6 +309,44 @@ static bool hasNonRISpills(const MachineFunction &MF) {
   return FuncInfo->hasNonRISpills();
 }
 
+/// The 64-bit and 32-bit registers r14 to r31 that the Xbox 360 save and
+/// restore routines handle, by number minus 14.
+static const MCPhysReg MillicodeGPRs64[] = {PPC::X14, PPC::X15, PPC::X16, PPC::X17, PPC::X18, PPC::X19, PPC::X20, PPC::X21, PPC::X22, PPC::X23, PPC::X24, PPC::X25, PPC::X26, PPC::X27, PPC::X28, PPC::X29, PPC::X30, PPC::X31};
+static const MCPhysReg MillicodeGPRs32[] = {PPC::R14, PPC::R15, PPC::R16, PPC::R17, PPC::R18, PPC::R19, PPC::R20, PPC::R21, PPC::R22, PPC::R23, PPC::R24, PPC::R25, PPC::R26, PPC::R27, PPC::R28, PPC::R29, PPC::R30, PPC::R31};
+
+/// Whether \p Reg is one of r14 to r31, which the Xbox 360 save and restore
+/// routines handle.
+static bool isMillicodeGPR(MCRegister Reg, const TargetRegisterInfo &TRI) {
+  return (PPC::G8RCRegClass.contains(Reg) || PPC::GPRCRegClass.contains(Reg)) &&
+         TRI.getEncodingValue(Reg) >= 14;
+}
+
+/// The name of the Xbox 360 routine that saves or restores rN to r31 and LR.
+static const char *millicodeName(MachineFunction &MF, bool Save,
+                                 unsigned First) {
+  return MF.createExternalSymbolName(
+      ((Save ? "__savegprlr_" : "__restgprlr_") + Twine(First)).str());
+}
+
+/// Whether \p MBB returns through a tail call, which cannot return through
+/// __restgprlr_N and so restores the registers and LR itself.
+static bool returnsThroughTailCall(const MachineBasicBlock &MBB) {
+  MachineBasicBlock::const_iterator MBBI = MBB.getFirstTerminator();
+  if (MBBI == MBB.end())
+    return false;
+  switch (MBBI->getOpcode()) {
+  case PPC::TCRETURNdi:
+  case PPC::TCRETURNri:
+  case PPC::TCRETURNai:
+  case PPC::TCRETURNdi8:
+  case PPC::TCRETURNri8:
+  case PPC::TCRETURNai8:
+    return true;
+  default:
+    return false;
+  }
+}
+
 /// MustSaveLR - Return true if this function requires that we save the LR
 /// register onto the stack in the prolog and restore it in the epilog of the
 /// function.
@@ -766,6 +804,13 @@ void PPCFrameLowering::emitPrologue(MachineFunction &MF,
 
   SingleScratchReg = ScratchReg == TempReg;
 
+  // __savegprlr_N takes LR in r12, so the CR fields go through the other
+  // scratch register, which the entry block always has.
+  const std::optional<unsigned> MillicodeFirst = FI->getMillicodeFirstGPR();
+  assert((!MillicodeFirst || !SingleScratchReg) &&
+         "__savegprlr_N needs two scratch registers");
+  Register CRSaveReg = MillicodeFirst ? ScratchReg : TempReg;
+
   int64_t LROffset = getReturnSaveOffset();
 
   int64_t FPOffset = 0;
@@ -867,11 +912,11 @@ void PPCFrameLowering::emitPrologue(MachineFunction &MF,
     // latency compares to mfcr.
       assert(isPPC64 && "V2 ABI is 64-bit only.");
       MachineInstrBuilder MIB =
-          BuildMI(MBB, MBBI, dl, TII.get(PPC::MFOCRF8), TempReg);
+          BuildMI(MBB, MBBI, dl, TII.get(PPC::MFOCRF8), CRSaveReg);
       MIB.addReg(MustSaveCRs[0], RegState::Kill);
     } else {
       MachineInstrBuilder MIB =
-          BuildMI(MBB, MBBI, dl, MoveFromCondRegInst, TempReg);
+          BuildMI(MBB, MBBI, dl, MoveFromCondRegInst, CRSaveReg);
       for (unsigned CRfield : MustSaveCRs)
         MIB.addReg(CRfield, RegState::ImplicitKill);
     }
@@ -887,8 +932,10 @@ void PPCFrameLowering::emitPrologue(MachineFunction &MF,
         .addReg(SPReg);
   }
 
+  // __savegprlr_N takes LR in r12 and stores it with the GPRs below the
+  // incoming stack pointer.
   if (MustSaveLR)
-    BuildMI(MBB, MBBI, dl, MFLRInst, ScratchReg);
+    BuildMI(MBB, MBBI, dl, MFLRInst, MillicodeFirst ? TempReg : ScratchReg);
 
   if (MustSaveCR && !(SingleScratchReg && MustSaveLR))
     BuildMoveFromCR();
@@ -941,14 +988,22 @@ void PPCFrameLowering::emitPrologue(MachineFunction &MF,
     }
   };
 
-  if (MustSaveLR && SaveLRBeforeUpdate)
+  if (MustSaveLR && MillicodeFirst) {
+    MachineInstrBuilder Call =
+        BuildMI(MBB, StackUpdateLoc, dl, TII.get(PPC::BL))
+            .addExternalSymbol(millicodeName(MF, true, *MillicodeFirst))
+            .addReg(TempReg, RegState::Implicit | RegState::Kill);
+    for (unsigned N = *MillicodeFirst; N <= 31; ++N)
+      Call.addReg(MillicodeGPRs64[N - 14], RegState::Implicit);
+  } else if (MustSaveLR && SaveLRBeforeUpdate) {
     SaveLR(LROffset);
+  }
 
   if (MustSaveCR &&
       !(SingleScratchReg && MustSaveLR)) {
     assert(HasRedZone && "A red zone is always available on PPC64");
     BuildMI(MBB, MBBI, dl, StoreWordInst)
-      .addReg(TempReg, getKillRegState(true))
+      .addReg(CRSaveReg, getKillRegState(true))
       .addImm(CRSaveOffset)
       .addReg(SPReg);
   }
@@ -1662,6 +1717,11 @@ void PPCFrameLowering::emitEpilogue(MachineFunction &MF,
   // Check if the link register (LR) has been saved.
   PPCFunctionInfo *FI = MF.getInfo<PPCFunctionInfo>();
   bool MustSaveLR = FI->mustSaveLR();
+  // __restgprlr_N reloads LR and returns, so the epilogue only releases the
+  // frame, except before a tail call.
+  const std::optional<unsigned> MillicodeFirst = FI->getMillicodeFirstGPR();
+  if (MillicodeFirst && !returnsThroughTailCall(MBB))
+    MustSaveLR = false;
   const SmallVectorImpl<Register> &MustSaveCRs = FI->getMustSaveCRs();
   bool MustSaveCR = !MustSaveCRs.empty();
   // Do we have a frame pointer and/or base pointer for this function?
@@ -1993,6 +2053,17 @@ void PPCFrameLowering::emitEpilogue(MachineFunction &MF,
     BuildMI(MBB, StackUpdateLoc, dl, MTLRInst).addReg(ScratchReg);
   }
 
+  if (MillicodeFirst && MBBI != MBB.end() &&
+      (MBBI->getOpcode() == PPC::BLR || MBBI->getOpcode() == PPC::BLR8)) {
+    MachineInstrBuilder Branch =
+        BuildMI(MBB, MBBI, dl, TII.get(PPC::TAILB))
+            .addExternalSymbol(millicodeName(MF, false, *MillicodeFirst));
+    for (const MachineOperand &MO : MBBI->implicit_operands())
+      Branch.add(MO);
+    MBB.erase(MBBI);
+    return;
+  }
+
   // Callee pop calling convention. Pop parameter/linkage area. Used for tail
   // call optimization
   if (IsReturnBlock) {
@@ -2104,6 +2175,30 @@ void PPCFrameLowering::determineCalleeSaves(MachineFunction &MF,
   MCRegister LR = RegInfo->getRARegister();
   FI->setMustSaveLR(MustSaveLR(MF));
   SavedRegs.reset(LR);
+
+  // The Xbox 360 compiler saves r(N) to r31 and LR through __savegprlr_N in
+  // functions optimized for size. The routine stores each register in the
+  // slot of the inline save, so the save area holds every register from the
+  // first saved one to r31. The routine takes LR in r12, which only the entry
+  // block is sure to have free, so the prologue must be there. A function
+  // with a frame pointer keeps the inline saves; hasFP is not known before the
+  // frame size is, so ask needsFP.
+  FI->setMillicodeFirstGPR(std::nullopt);
+  std::optional<unsigned> First;
+  for (unsigned N = 14; N <= 31 && !First; ++N)
+    if (SavedRegs.test(MillicodeGPRs64[N - 14]) ||
+        SavedRegs.test(MillicodeGPRs32[N - 14]))
+      First = N;
+  if (First && Subtarget.hasXbox360Millicode() &&
+      !Subtarget.has64BitAddresses() && MF.getFunction().hasOptSize() &&
+      !needsFP(MF) && !RegInfo->hasBasePointer(MF) &&
+      MF.getFrameInfo().getSavePoints().empty() &&
+      !MF.exposesReturnsTwice() && !MF.callsEHReturn()) {
+    for (unsigned N = *First; N <= 31; ++N)
+      SavedRegs.set(MillicodeGPRs64[N - 14]);
+    FI->setMillicodeFirstGPR(First);
+    FI->setMustSaveLR(true);
+  }
 
   //  Save R31 if necessary
   int FPSI = FI->getFramePointerSaveIndex();
@@ -2591,8 +2686,15 @@ bool PPCFrameLowering::spillCalleeSavedRegisters(
     }
   }
 
+  const bool Millicode = FI->getMillicodeFirstGPR().has_value();
   for (const CalleeSavedInfo &I : CSI) {
     MCRegister Reg = I.getReg();
+
+    // The prologue saves these through __savegprlr_N.
+    if (Millicode && isMillicodeGPR(Reg, *TRI)) {
+      MBB.addLiveIn(Reg);
+      continue;
+    }
 
     // CR2 through CR4 are the nonvolatile CR fields.
     bool IsCRField = PPC::CR2 <= Reg && Reg <= PPC::CR4;
@@ -2782,10 +2884,18 @@ bool PPCFrameLowering::restoreCalleeSavedRegisters(
   if (!AtStart)
     --BeforeI;
 
+  // A tail call restores the registers itself; other returns go through
+  // __restgprlr_N.
+  const bool Millicode = FI->getMillicodeFirstGPR().has_value() &&
+                         !returnsThroughTailCall(MBB);
   for (unsigned i = 0, e = CSI.size(); i != e; ++i) {
     MCRegister Reg = CSI[i].getReg();
 
     if ((Reg == PPC::X2 || Reg == PPC::R2) && MustSaveTOC)
+      continue;
+
+    // The epilogue restores these through __restgprlr_N.
+    if (Millicode && isMillicodeGPR(Reg, *TRI))
       continue;
 
     // Restore of callee saved condition register field is handled during

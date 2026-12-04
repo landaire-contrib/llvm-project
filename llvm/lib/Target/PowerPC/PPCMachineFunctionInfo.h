@@ -59,6 +59,9 @@ private:
   /// PEI.
   bool MustSaveLR = false;
 
+  /// Xbox 360: see setMillicodeFirstGPR.
+  std::optional<unsigned> MillicodeFirstGPR;
+
   /// MustSaveTOC - Indicates that the TOC save needs to be performed in the
   /// prologue of the function. This is typically the case when there are
   /// indirect calls in the function and it is more profitable to save the
@@ -197,6 +200,15 @@ public:
   /// defined/clobbered in the machine function (e.g. by calls and movpctolr,
   /// which is used in PIC generation), or if the LR stack slot is explicitly
   /// referenced by builtin_return_address.
+  /// Xbox 360: the first GPR, r14 to r31, that the prologue saves with LR
+  /// through __savegprlr_N and the epilogue restores through __restgprlr_N.
+  void setMillicodeFirstGPR(std::optional<unsigned> N) {
+    MillicodeFirstGPR = N;
+  }
+  std::optional<unsigned> getMillicodeFirstGPR() const {
+    return MillicodeFirstGPR;
+  }
+
   void setMustSaveLR(bool U) { MustSaveLR = U; }
   bool mustSaveLR() const    { return MustSaveLR; }
 
