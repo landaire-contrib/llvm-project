@@ -3,7 +3,8 @@
 
 ; Each Xbox 360 thread stack is guarded by a single unmapped 4 KiB page, so
 ; frames larger than 4096 bytes and dynamic allocations touch every page from
-; the top down.
+; the top down. A large frame's pages are touched below the stack pointer and
+; the frame is claimed by one update, which the kernel's unwinder undoes.
 
 declare void @use(ptr)
 
@@ -12,6 +13,7 @@ declare void @use(ptr)
 ; CHECK:       mflr 0
 ; CHECK-NEXT:  stw 0, -8(1)
 ; CHECK-NEXT:  stwu 1, -4096(1)
+; CHECK-NEXT:  .Lprolog_end0:
 ; CHECK-NEXT:  .cfi_def_cfa_offset 4096
 
 define void @frame_4096() {
@@ -23,12 +25,10 @@ define void @frame_4096() {
 ; CHECK-LABEL: frame_8k:
 ; CHECK:       mflr 0
 ; CHECK-NEXT:  stw 0, -8(1)
-; CHECK-NEXT:  mr 0, 1
-; CHECK-NEXT:  .cfi_def_cfa r0, 0
-; CHECK-NEXT:  stwu 0, -96(1)
-; CHECK-NEXT:  stwu 0, -4096(1)
-; CHECK-NEXT:  stwu 0, -4096(1)
-; CHECK-NEXT:  .cfi_def_cfa_register r1
+; CHECK-NEXT:  stw 0, -4096(1)
+; CHECK-NEXT:  stw 0, -8192(1)
+; CHECK-NEXT:  stwu 1, -8288(1)
+; CHECK-NEXT:  .Lprolog_end1:
 ; CHECK-NEXT:  .cfi_def_cfa_offset 8288
 ; CHECK:       addi 1, 1, 8288
 ; CHECK-NEXT:  lwz 0, -8(1)
@@ -39,13 +39,17 @@ define void @frame_8k() {
   ret void
 }
 
+; Touches beyond the reach of a displacement go through r12, and a frame larger
+; than 32 KiB is claimed by stwux.
 ; CHECK-LABEL: frame_64k:
-; CHECK:       stwu 0, -{{[0-9]+}}(1)
-; CHECK-NEXT:  li 12, 16
-; CHECK-NEXT:  mtctr 12
-; CHECK-NEXT:  .LBB{{[0-9_]+}}:
-; CHECK-NEXT:  stwu 0, -4096(1)
-; CHECK-NEXT:  bdnz .LBB
+; CHECK:       addis 12, 1, -1
+; CHECK:       stw 0, -32768(1)
+; CHECK-NEXT:  stw 0, 28672(12)
+; CHECK:       stw 0, 0(12)
+; CHECK-NEXT:  lis 0, -2
+; CHECK-NEXT:  ori 0, 0, 65440
+; CHECK-NEXT:  stwux 1, 1, 0
+; CHECK-NEXT:  .Lprolog_end2:
 ; CHECK:       lwz 1, 0(1)
 
 define void @frame_64k() {
@@ -68,12 +72,14 @@ define void @dynamic_alloca(i32 %size) {
   ret void
 }
 
-; Realigned frames probe with 32-bit compares and stores.
+; A realigned frame touches the pages that the realignment may add as well.
 ; CHECK-LABEL: aligned_8k:
-; CHECK:       clrlwi 12, 1, 26
-; CHECK:       cmpwi 12, -4096
-; CHECK:       stwu 30, -4096(1)
-; CHECK:       stwux 30, 1, 12
+; CHECK:       mr 30, 1
+; CHECK:       stw 0, -4096(1)
+; CHECK-NEXT:  stw 0, -8192(1)
+; CHECK-NEXT:  clrlwi 0, 1, 26
+; CHECK-NEXT:  subfic 0, 0, -8384
+; CHECK-NEXT:  stwux 1, 1, 0
 ; CHECK:       mr 1, 30
 
 define void @aligned_8k() {

@@ -17,6 +17,7 @@
 #include "PPCMachineFunctionInfo.h"
 #include "PPCSubtarget.h"
 #include "PPCTargetMachine.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -346,6 +347,35 @@ static bool returnsThroughTailCall(const MachineBasicBlock &MBB) {
     return false;
   }
 }
+
+namespace {
+/// Flags the instructions that a prologue routine adds to a block as frame
+/// setup. The Xbox 360 function table entry of a function measures its
+/// prologue up to the last frame setup instruction, and the unwinder of the
+/// kernel undoes the saves and the stack update found in that range.
+class FrameSetupMarker {
+  MachineBasicBlock &MBB;
+  SmallPtrSet<const MachineInstr *, 32> Before;
+  const bool Enabled;
+
+public:
+  FrameSetupMarker(MachineBasicBlock &MBB, const PPCSubtarget &Subtarget)
+      : MBB(MBB), Enabled(Subtarget.isXbox360()) {
+    if (Enabled)
+      for (const MachineInstr &MI : MBB)
+        Before.insert(&MI);
+  }
+  FrameSetupMarker(const FrameSetupMarker &) = delete;
+  FrameSetupMarker &operator=(const FrameSetupMarker &) = delete;
+  ~FrameSetupMarker() {
+    if (!Enabled)
+      return;
+    for (MachineInstr &MI : MBB)
+      if (!Before.contains(&MI))
+        MI.setFlag(MachineInstr::FrameSetup);
+  }
+};
+} // end anonymous namespace
 
 /// MustSaveLR - Return true if this function requires that we save the LR
 /// register onto the stack in the prolog and restore it in the epilog of the
@@ -696,6 +726,7 @@ bool PPCFrameLowering::stackUpdateCanBeMoved(MachineFunction &MF) const {
 
 void PPCFrameLowering::emitPrologue(MachineFunction &MF,
                                     MachineBasicBlock &MBB) const {
+  FrameSetupMarker Marker(MBB, Subtarget);
   MachineBasicBlock::iterator MBBI = MBB.begin();
   MachineFrameInfo &MFI = MF.getFrameInfo();
   const PPCInstrInfo &TII = *Subtarget.getInstrInfo();
@@ -1048,11 +1079,17 @@ void PPCFrameLowering::emitPrologue(MachineFunction &MF,
       .addReg(SPReg);
   }
 
+  // A frame larger than the probe size is probed before it is claimed. The
+  // Xbox 360 touches its pages below the stack pointer and then claims it with
+  // one update, a prologue that the kernel's unwinder undoes; other targets
+  // claim it page by page (PROBED_STACKALLOC).
+  const bool ProbesFrame =
+      TLI.hasInlineStackProbe(MF) && FrameSize > TLI.getStackProbeSize(MF);
+  const bool ProbesByUpdate = ProbesFrame && !Subtarget.isXbox360();
+
   // Have we generated a STUX instruction to claim stack frame? If so,
   // the negated frame size will be placed in ScratchReg.
-  bool HasSTUX =
-      (TLI.hasInlineStackProbe(MF) && FrameSize > TLI.getStackProbeSize(MF)) ||
-      (HasBP && MaxAlign > 1) || isLargeFrame;
+  bool HasSTUX = ProbesByUpdate || (HasBP && MaxAlign > 1) || isLargeFrame;
 
   // If we use STUX to update the stack pointer, we need the two scratch
   // registers TempReg and ScratchReg, we have to save LR here which is stored
@@ -1065,10 +1102,38 @@ void PPCFrameLowering::emitPrologue(MachineFunction &MF,
       (HasSTUX || !isInt<16>(FrameSize + LROffset) || HasROPProtect))
     SaveLR(LROffset);
 
+  if (ProbesFrame && !ProbesByUpdate) {
+    // Touch each page of the frame from the top down; the update touches the
+    // last one. The registers are free once LR and CR are saved, and the
+    // stored value does not matter. Realignment may claim up to MaxAlign - 1
+    // bytes more.
+    assert(!SingleScratchReg && "stack probes need two scratch registers");
+    const int64_t ProbeSize = TLI.getStackProbeSize(MF);
+    const int64_t Claimed =
+        FrameSize + (HasBP && MaxAlign > 1 ? MaxAlign.value() - 1 : 0);
+    for (int64_t Offset = ProbeSize; Offset < Claimed; Offset += ProbeSize) {
+      if (isInt<16>(-Offset)) {
+        BuildMI(MBB, MBBI, dl, StoreWordInst)
+            .addReg(ScratchReg, RegState::Undef)
+            .addImm(-Offset)
+            .addReg(SPReg);
+        continue;
+      }
+      BuildMI(MBB, MBBI, dl, TII.get(isPPC64 ? PPC::ADDIS8 : PPC::ADDIS),
+              TempReg)
+          .addReg(SPReg)
+          .addImm(static_cast<int16_t>((-Offset + 0x8000) >> 16));
+      BuildMI(MBB, MBBI, dl, StoreWordInst)
+          .addReg(ScratchReg, RegState::Undef)
+          .addImm(static_cast<int16_t>(-Offset & 0xFFFF))
+          .addReg(TempReg, RegState::Kill);
+    }
+  }
+
   // If FrameSize <= TLI.getStackProbeSize(MF), as POWER ABI requires backchain
   // pointer is always stored at SP, we will get a free probe due to an essential
   // STU(X) instruction.
-  if (TLI.hasInlineStackProbe(MF) && FrameSize > TLI.getStackProbeSize(MF)) {
+  if (ProbesByUpdate) {
     // To be consistent with other targets, a pseudo instruction is emitted and
     // will be later expanded in `inlineStackProbe`.
     BuildMI(MBB, MBBI, dl,
@@ -2661,6 +2726,7 @@ bool PPCFrameLowering::spillCalleeSavedRegisters(
     MachineBasicBlock &MBB, MachineBasicBlock::iterator MI,
     ArrayRef<CalleeSavedInfo> CSI, const TargetRegisterInfo *TRI) const {
 
+  FrameSetupMarker Marker(MBB, Subtarget);
   MachineFunction *MF = MBB.getParent();
   const PPCInstrInfo &TII = *Subtarget.getInstrInfo();
   PPCFunctionInfo *FI = MF->getInfo<PPCFunctionInfo>();
@@ -3003,7 +3069,11 @@ uint64_t PPCFrameLowering::getBasePointerSaveOffset() const {
 bool PPCFrameLowering::enableShrinkWrapping(const MachineFunction &MF) const {
   if (MF.getInfo<PPCFunctionInfo>()->shrinkWrapDisabled())
     return false;
-  return !MF.getSubtarget<PPCSubtarget>().is32BitELFABI();
+  // The unwinder of the Xbox 360 kernel undoes the prologue that a function
+  // table entry describes from the function's first instruction, so the
+  // prologue must run before anything else.
+  const PPCSubtarget &Subtarget = MF.getSubtarget<PPCSubtarget>();
+  return !Subtarget.is32BitELFABI() && !Subtarget.isXbox360();
 }
 
 void PPCFrameLowering::updateCalleeSaves(const MachineFunction &MF,

@@ -2236,6 +2236,7 @@ define float @fadd_f32(ptr %p, float %v) {
 ; TITLE-LABEL: fadd_f32:
 ; TITLE:       # %bb.0:
 ; TITLE-NEXT:    stwu 1, -32(1)
+; TITLE-NEXT:  .Lprolog_end0:
 ; TITLE-NEXT:    .cfi_def_cfa_offset 32
 ; TITLE-NEXT:    lwz 4, 0(3)
 ; TITLE-NEXT:    stw 4, 28(1)
