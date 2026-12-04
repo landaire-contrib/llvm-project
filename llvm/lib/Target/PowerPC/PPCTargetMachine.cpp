@@ -475,6 +475,12 @@ bool PPCPassConfig::addPreISel() {
   if (EnableCTRLoops && getOptLevel() != CodeGenOptLevel::None)
     addPass(createHardwareLoopsLegacyPass());
 
+  // Xbox 360 structured exception handling uses the scope-based EH IR of the
+  // __C_specific_handler personality, which has to be prepared for SelectionDAG
+  // as on Windows. The pass leaves functions with other personalities alone.
+  if (TM->getTargetTriple().getOS() == Triple::Xbox360)
+    addPass(createWinEHPass());
+
   return false;
 }
 

@@ -11586,6 +11586,18 @@ SDValue PPCTargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
       return DAG.getRegister(PPC::X13, MVT::i64);
     return DAG.getRegister(PPC::R2, MVT::i32);
 
+  case Intrinsic::eh_recoverfp: {
+    // The offsets of escaped locals are relative to the stack pointer at
+    // entry of their function (getNonLocalFrameIndexReference), which is the
+    // establisher frame that the runtime passes, so the frame is the value
+    // the runtime gave.
+    auto *GSD = dyn_cast<GlobalAddressSDNode>(Op.getOperand(1));
+    if (!GSD || !isa<Function>(GSD->getGlobal()))
+      report_fatal_error(
+          "llvm.eh.recoverfp must take a function as the first argument");
+    return Op.getOperand(2);
+  }
+
   case Intrinsic::ppc_rldimi: {
     assert(Subtarget.isPPC64() && "rldimi is only available in 64-bit!");
     SDValue Src = Op.getOperand(1);
@@ -20970,14 +20982,16 @@ PPCTargetLowering::getScratchRegisters(CallingConv::ID) const {
   return ScratchRegs;
 }
 
+// The exception pointer and selector have the width of a pointer, which is
+// 32 bits in the ILP32 ABIs of 64-bit processors.
 Register PPCTargetLowering::getExceptionPointerRegister(
     ExceptionHandling EH, const Constant *PersonalityFn) const {
-  return Subtarget.isPPC64() ? PPC::X3 : PPC::R3;
+  return Subtarget.has64BitAddresses() ? PPC::X3 : PPC::R3;
 }
 
 Register PPCTargetLowering::getExceptionSelectorRegister(
     ExceptionHandling EH, const Constant *PersonalityFn) const {
-  return Subtarget.isPPC64() ? PPC::X4 : PPC::R4;
+  return Subtarget.has64BitAddresses() ? PPC::X4 : PPC::R4;
 }
 
 bool

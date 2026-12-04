@@ -601,6 +601,12 @@ def PPCeh_sjlj_longjmp : SDNode<"PPCISD::EH_SJLJ_LONGJMP",
                                 SDTypeProfile<0, 1, [SDTCisPtrTy<0>]>,
                                 [SDNPHasChain, SDNPSideEffect]>;
 
+// LOCAL_RECOVER - The offset of an escaped local of a parent function, by the
+// symbol that the parent defines (llvm.localrecover).
+def PPClocalrecover : SDNode<"ISD::LOCAL_RECOVER",
+                             SDTypeProfile<1, 1, [SDTCisSameAs<0, 1>,
+                                                  SDTCisInt<1>]>>;
+
 // RESVEC = VCMP(LHS, RHS, OPC) - Represents one of the altivec VCMP*
 // instructions.  For lack of better number, we use the opcode number
 // encoding for the OPC field to identify the compare.  For example, 838
@@ -5602,6 +5608,14 @@ def HASHCHKP : XForm_XD6_RA5_RB5<31, 690, (outs),
 
 let Defs = [CR7], Itinerary = IIC_LdStSync in
 def CFENCE : PPCPostRAExpPseudo<(outs), (ins gprc:$cr)>;
+
+// The offset of an escaped local (llvm.localrecover) is an assembler constant
+// that the parent function defines (LOCAL_ESCAPE). expandPostRAPseudo forms it
+// with lis and addi: the parent's frame size bounds it.
+let hasSideEffects = 0, isReMaterializable = 1 in
+def LOCAL_RECOVER_ADDR
+    : PPCPostRAExpPseudo<(outs gprc_nor0:$RT), (ins i32imm:$sym),
+                         [(set i32:$RT, (PPClocalrecover mcsym:$sym))]>;
 
 // Now both high word and low word are reversed, next
 // swap the high word and low word.

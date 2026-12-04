@@ -1524,6 +1524,11 @@ def LDgotTprelL: PPCEmitTimePseudo<(outs g8rc_nox0:$rD), (ins s16imm64:$disp, g8
 let Defs = [CR7], Itinerary = IIC_LdStSync in
 def CFENCE8 : PPCPostRAExpPseudo<(outs), (ins g8rc:$cr)>;
 
+let hasSideEffects = 0, isReMaterializable = 1 in
+def LOCAL_RECOVER_ADDR8
+    : PPCPostRAExpPseudo<(outs g8rc_nox0:$RT), (ins i64imm:$sym),
+                         [(set i64:$RT, (PPClocalrecover mcsym:$sym))]>;
+
 def : Pat<(PPCaddTls i64:$in, tglobaltlsaddr:$g),
           (ADD8TLS $in, tglobaltlsaddr:$g)>;
 def ADDIStlsgdHA: PPCEmitTimePseudo<(outs g8rc:$rD), (ins g8rc_nox0:$reg, s16imm64:$disp),

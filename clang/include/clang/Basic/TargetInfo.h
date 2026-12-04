@@ -1697,10 +1697,17 @@ public:
 
   /// Whether the target supports SEH __try.
   bool isSEHTrySupported() const {
-    return getTriple().isOSWindows() &&
-           (getTriple().isX86() ||
-            getTriple().getArch() == llvm::Triple::aarch64 ||
-            getTriple().isThumb());
+    return (getTriple().isOSWindows() &&
+            (getTriple().isX86() ||
+             getTriple().getArch() == llvm::Triple::aarch64 ||
+             getTriple().isThumb())) ||
+           getTriple().getOS() == llvm::Triple::Xbox360;
+  }
+
+  /// Whether the target supports SEH __finally. The Xbox 360 back end does not
+  /// implement termination handlers yet.
+  bool isSEHFinallySupported() const {
+    return isSEHTrySupported() && getTriple().getOS() != llvm::Triple::Xbox360;
   }
 
   /// Return true if {|} are normal characters in the asm string.

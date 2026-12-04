@@ -101,6 +101,20 @@ const EHPersonality &getEHPersonality(CodeGenFunction &CGF) {
 
 } // namespace clang::CodeGen
 
+/// The Xbox 360 C runtime calls SEH filters and termination handlers with the
+/// helper's own address between the first argument and the establisher frame
+/// (__C_ExecuteExceptionFilter and __C_ExecuteTerminationHandler), and its
+/// __C_specific_handler calls the filter of every scope.
+static bool isXbox360SEH(const llvm::Triple &T) {
+  return T.getOS() == llvm::Triple::Xbox360;
+}
+
+/// The index of the establisher frame among the parameters of an outlined SEH
+/// helper.
+static unsigned getSEHFramePointerArgNo(const llvm::Triple &T) {
+  return isXbox360SEH(T) ? 2 : 1;
+}
+
 static llvm::FunctionCallee getPersonalityFn(CodeGenModule &CGM,
                                              const EHPersonality &Personality) {
   llvm::FunctionType *FTy;
@@ -1803,10 +1817,9 @@ void CodeGenFunction::EmitCapturedLocals(CodeGenFunction &ParentCGF,
         {Builder.getInt32(1)});
   } else {
     // Otherwise, for x64 and 32-bit finally functions, the parent FP is the
-    // second parameter.
-    auto AI = CurFn->arg_begin();
-    ++AI;
-    EntryFP = &*AI;
+    // second parameter, and the third on the Xbox 360.
+    EntryFP =
+        &CurFn->arg_begin()[getSEHFramePointerArgNo(CGM.getTarget().getTriple())];
   }
 
   llvm::Value *ParentFP = EntryFP;
@@ -1952,6 +1965,11 @@ void CodeGenFunction::startOutlinedSEHHelper(CodeGenFunction &ParentCGF,
           &getContext().Idents.get("abnormal_termination"),
           getContext().UnsignedCharTy, ImplicitParamKind::Other));
     }
+    if (isXbox360SEH(CGM.getTarget().getTriple()))
+      Args.push_back(ImplicitParamDecl::Create(
+          getContext(), /*DC=*/nullptr, StartLoc,
+          &getContext().Idents.get("helper"), getContext().VoidPtrTy,
+          ImplicitParamKind::Other));
     Args.push_back(ImplicitParamDecl::Create(
         getContext(), /*DC=*/nullptr, StartLoc,
         &getContext().Idents.get("frame_pointer"), getContext().VoidPtrTy,
@@ -2098,11 +2116,13 @@ void CodeGenFunction::EnterSEHTryStmt(const SEHTryStmt &S) {
 
   // If the filter is known to evaluate to 1, then we can use the clause
   // "catch i8* null". We can't do this on x86 because the filter has to save
-  // the exception code.
+  // the exception code, nor on the Xbox 360, whose runtime has no catch-all
+  // scope and calls every filter.
+  const llvm::Triple &T = CGM.getTarget().getTriple();
   llvm::Constant *C =
     ConstantEmitter(*this).tryEmitAbstract(Except->getFilterExpr(),
                                            getContext().IntTy);
-  if (CGM.getTarget().getTriple().getArch() != llvm::Triple::x86 && C &&
+  if (T.getArch() != llvm::Triple::x86 && !isXbox360SEH(T) && C &&
       C->isOneValue()) {
     CatchScope->setCatchAllHandler(0, createBasicBlock("__except"));
     return;

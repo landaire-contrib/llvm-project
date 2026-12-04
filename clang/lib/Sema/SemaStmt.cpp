@@ -4672,6 +4672,9 @@ StmtResult Sema::ActOnSEHTryBlock(bool IsCXXTry, SourceLocation TryLoc,
   // Reject __try on unsupported targets.
   if (!Context.getTargetInfo().isSEHTrySupported())
     Diag(TryLoc, diag::err_seh_try_unsupported);
+  else if (isa<SEHFinallyStmt>(Handler) &&
+           !Context.getTargetInfo().isSEHFinallySupported())
+    Diag(Handler->getBeginLoc(), diag::err_seh_finally_unsupported);
 
   return SEHTryStmt::Create(Context, IsCXXTry, TryLoc, TryBlock, Handler);
 }
