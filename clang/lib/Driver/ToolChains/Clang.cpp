@@ -2008,6 +2008,10 @@ void Clang::AddPPCTargetArgs(const ArgList &Args,
   if (!Args.hasFlag(options::OPT_mred_zone, options::OPT_mno_red_zone, true))
     CmdArgs.push_back("-disable-red-zone");
 
+  if (!Args.hasFlag(options::OPT_mimplicit_float,
+                    options::OPT_mno_implicit_float, true))
+    CmdArgs.push_back("-no-implicit-float");
+
   ppc::FloatABI FloatABI = ppc::getPPCFloatABI(D, Args);
   if (FloatABI == ppc::FloatABI::Soft) {
     // Floating point operations and argument passing are soft.
