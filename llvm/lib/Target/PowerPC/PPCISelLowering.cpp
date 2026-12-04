@@ -20568,7 +20568,10 @@ void PPCTargetLowering::getTgtMemIntrinsic(
 EVT PPCTargetLowering::getOptimalMemOpType(
     LLVMContext &Context, const MemOp &Op,
     const AttributeList &FuncAttributes) const {
-  if (getTargetMachine().getOptLevel() != CodeGenOptLevel::None) {
+  // A function with noimplicitfloat uses no vector registers that its source
+  // does not ask for: kernel code may run where the vector unit is disabled.
+  if (getTargetMachine().getOptLevel() != CodeGenOptLevel::None &&
+      !FuncAttributes.hasFnAttr(Attribute::NoImplicitFloat)) {
     // We should use Altivec/VSX loads and stores when available. For unaligned
     // addresses, unaligned VSX loads are only fast starting with the P8.
     if (Subtarget.hasAltivec() && Op.size() >= 16) {
