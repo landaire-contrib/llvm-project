@@ -194,6 +194,9 @@ class LangBuiltin<string languages> : Builtin {
 }
 
 class MSLangBuiltin : LangBuiltin<"ALL_MS_LANGUAGES">;
+// The intrinsics of structured exception handling, which Microsoft and
+// Borland extensions share.
+class SEHLangBuiltin : LangBuiltin<"ALL_SEH_LANGUAGES">;
 class CoroLangBuiltin : LangBuiltin<"COR_LANG">;
 class OCLPipeLangBuiltin : LangBuiltin<"OCL_PIPE">;
 class OCL_DSELangBuiltin : LangBuiltin<"OCL_DSE">;

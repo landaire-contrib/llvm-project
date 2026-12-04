@@ -1729,6 +1729,11 @@ static bool BuiltinSEHScopeCheck(Sema &SemaRef, CallExpr *TheCall,
   if (SemaRef.inTemplateInstantiation())
     return false;
 
+  // With Borland extensions the parser poisons the names of these builtins
+  // outside the scopes that allow them, which diagnoses the call already.
+  if (SemaRef.getLangOpts().Borland)
+    return false;
+
   Scope *S = SemaRef.getCurScope();
   while (S && !S->isSEHExceptScope())
     S = S->getParent();

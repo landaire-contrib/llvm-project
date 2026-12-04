@@ -172,6 +172,10 @@ static bool builtinIsSupported(const llvm::StringTable &Strings,
   /* MSMode Unsupported */
   if (!LangOpts.MicrosoftExt && (BuiltinInfo.Langs & MS_LANG))
     return false;
+  /* SEH intrinsics Unsupported */
+  if (!LangOpts.MicrosoftExt && !LangOpts.Borland &&
+      (BuiltinInfo.Langs & SEH_LANG))
+    return false;
   /* HLSLMode Unsupported */
   if (!LangOpts.HLSL && (BuiltinInfo.Langs & HLSL_LANG))
     return false;
