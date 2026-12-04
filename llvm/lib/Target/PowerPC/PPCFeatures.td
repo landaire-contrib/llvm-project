@@ -70,6 +70,12 @@ def Feature64BitRegs : SubtargetFeature<"64bitregs","Use64BitRegs", "true",
 def FeatureXbox360 : SubtargetFeature<
     "xbox360", "IsXbox360", "true", "Use the experimental Xbox 360 ABI",
     [Feature64BitSupport, Feature64BitRegs], InlineMustMatch>;
+def FeatureXbox360Millicode : SubtargetFeature<
+    "xbox360-millicode", "HasXbox360Millicode", "true",
+    "Save and restore nonvolatile GPRs and LR through the __savegprlr_N and "
+    "__restgprlr_N routines of the Xbox 360 C runtime in functions "
+    "optimized for size",
+    [FeatureXbox360]>;
 
 // Specify if we should store and manipulate i1 values in the individual
 // condition register bits.
