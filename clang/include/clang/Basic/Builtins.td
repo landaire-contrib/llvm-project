@@ -2896,19 +2896,19 @@ def Debugbreak : MSLangBuiltin {
   let Prototype = "void()";
 }
 
-def ExceptionCode : MSLangBuiltin {
+def ExceptionCode : SEHLangBuiltin {
   let Spellings = ["__exception_code", "_exception_code"];
   let Attributes = [NoThrow];
   let Prototype = "msuint32_t()";
 }
 
-def ExceptionInfo : MSLangBuiltin {
+def ExceptionInfo : SEHLangBuiltin {
   let Spellings = ["__exception_info", "_exception_info"];
   let Attributes = [NoThrow];
   let Prototype = "void*()";
 }
 
-def AbnormalTermination : MSLangBuiltin {
+def AbnormalTermination : SEHLangBuiltin {
   let Spellings = ["__abnormal_termination", "_abnormal_termination"];
   let Attributes = [NoThrow];
   let Prototype = "int()";

@@ -12,9 +12,6 @@ typedef int DWORD;
 struct EXCEPTION_INFO{};
 
 unsigned long __exception_code(void);
-#ifdef BORLAND
-struct EXCEPTION_INFO* __exception_info(void);
-#endif
 int __abnormal_termination(void);
 
 #define GetExceptionCode __exception_code
@@ -152,12 +149,12 @@ void TEST(void) {
   (void)AbnormalTermination();  // expected-error{{only allowed in __finally block}}
 
   __try {
-    (void)AbnormalTermination;  // expected-error{{only allowed in __finally block}}
-    (void)__abnormal_termination; // expected-error{{only allowed in __finally block}}
+    (void)AbnormalTermination;  // expected-error{{only allowed in __finally block}} expected-error{{builtin functions must be directly called}}
+    (void)__abnormal_termination; // expected-error{{only allowed in __finally block}} expected-error{{builtin functions must be directly called}}
   }
   __except( 1 ) {
-    (void)AbnormalTermination;  // expected-error{{only allowed in __finally block}}
-    (void)__abnormal_termination; // expected-error{{only allowed in __finally block}}
+    (void)AbnormalTermination;  // expected-error{{only allowed in __finally block}} expected-error{{builtin functions must be directly called}}
+    (void)__abnormal_termination; // expected-error{{only allowed in __finally block}} expected-error{{builtin functions must be directly called}}
   }
 
   __try {
