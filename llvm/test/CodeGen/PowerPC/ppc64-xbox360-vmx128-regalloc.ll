@@ -1215,6 +1215,7 @@ define void @asm_high(ptr %p) {
 ; VMX128-NEXT:    stvx128 %v100, %r1, %r12
 ; VMX128-NEXT:    .cfi_offset v100, -464
 ; VMX128-NEXT:    stwu %r1, -480(%r1)
+; VMX128-NEXT:  .Lprolog_end0:
 ; VMX128-NEXT:    .cfi_def_cfa_offset 480
 ; VMX128-NEXT:    lvx128 %v40, 0, %r3
 ; VMX128-NEXT:    #APP

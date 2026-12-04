@@ -44,6 +44,7 @@
 #include "llvm/CodeGen/StackMaps.h"
 #include "llvm/CodeGen/TargetLoweringObjectFileImpl.h"
 #include "llvm/IR/DataLayout.h"
+#include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/GlobalValue.h"
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/Module.h"
@@ -80,6 +81,7 @@
 #include <cstdint>
 #include <memory>
 #include <new>
+#include <optional>
 
 using namespace llvm;
 using namespace llvm::XCOFF;
@@ -226,6 +228,15 @@ public:
 
 /// PPCLinuxAsmPrinter - PowerPC assembly printer, customized for Linux
 class PPCLinuxAsmPrinter : public PPCAsmPrinter {
+  /// Xbox 360: the end of the prologue of the function being emitted, which
+  /// its function table entry describes; null for a function without a
+  /// prologue, none for a function that gets no entry.
+  std::optional<MCSymbol *> Xbox360PrologEnd;
+
+  bool emitsXbox360FunctionTable() const;
+  std::optional<MCSymbol *> markXbox360PrologEnd();
+  void emitXbox360FunctionTableEntry(const MCSymbol *PrologEnd);
+
 public:
   static char ID;
 
@@ -235,6 +246,16 @@ public:
 
   StringRef getPassName() const override {
     return "Linux PPC Assembly Printer";
+  }
+
+  bool runOnMachineFunction(MachineFunction &MF) override {
+    bool Changed = PPCAsmPrinter::runOnMachineFunction(MF);
+    // The entry follows the function, as its other metadata does.
+    if (Xbox360PrologEnd) {
+      emitXbox360FunctionTableEntry(*Xbox360PrologEnd);
+      Xbox360PrologEnd.reset();
+    }
+    return Changed;
   }
 
   void emitGNUAttributes(Module &M);
@@ -2133,6 +2154,9 @@ void PPCLinuxAsmPrinter::emitEndOfAsmFile(Module &M) {
 
 /// EmitFunctionBodyStart - Emit a global entry point prefix for ELFv2.
 void PPCLinuxAsmPrinter::emitFunctionBodyStart() {
+  if (emitsXbox360FunctionTable())
+    Xbox360PrologEnd = markXbox360PrologEnd();
+
   // In the ELFv2 ABI, in functions that use the TOC register, we need to
   // provide two entry points.  The ABI guarantees that when calling the
   // local entry point, r2 is set up by the caller to contain the TOC base
@@ -2278,6 +2302,139 @@ void PPCLinuxAsmPrinter::emitFunctionBodyEnd() {
     OutStreamer->emitIntValue(0, 4/*size*/);
     OutStreamer->emitIntValue(0, 8/*size*/);
   }
+}
+
+// The Xbox 360 kernel and titles find the unwind data of a function in the
+// function table of their image, the exception directory: entries of two
+// words (RUNTIME_FUNCTION), the address of the function and a word that packs,
+// from the most significant bit, the function type (2 bits), the length of the
+// function (22 bits) and the length of its prologue (8 bits), both in
+// instructions. The unwinder undoes the stack update and the register saves
+// that it finds in the prologue, scanning it backward. A function without an
+// entry is unwound as a leaf: through LR, with r1 unchanged.
+//
+// Every function gets an entry, so that a linker can check that each one has
+// unwind data; the entry of a function without a prologue has the prologue
+// length 0, which unwinds like no entry, and the linker may omit it.
+bool PPCLinuxAsmPrinter::emitsXbox360FunctionTable() const {
+  const Triple &TT = TM.getTargetTriple();
+  return TT.getOS() == Triple::Xbox360 && TT.isPPC64ILP32ABI();
+}
+
+/// Function type of an entry of the Xbox 360 function table
+/// (RUNTIME_FUNCTION_TYPE): an ordinary function without a language handler.
+static constexpr uint32_t Xbox360FunctionTypeNoHandler = 1;
+
+/// The longest prologue that an Xbox 360 function table entry describes, in
+/// instructions.
+static constexpr uint64_t Xbox360MaxPrologLength = 255;
+
+/// The longest function that an Xbox 360 function table entry describes, in
+/// instructions.
+static constexpr uint64_t Xbox360MaxFunctionLength = (1 << 22) - 1;
+
+static bool isFrameSetup(const MachineInstr &MI) {
+  return MI.getFlag(MachineInstr::FrameSetup) && !MI.isMetaInstruction();
+}
+
+std::optional<MCSymbol *> PPCLinuxAsmPrinter::markXbox360PrologEnd() {
+  const Function &F = MF->getFunction();
+  // Shrink wrapping is off for the Xbox 360; the unwinder cannot undo a
+  // prologue that does not start in the function's first block.
+  for (const MachineBasicBlock &MBB : drop_begin(*MF)) {
+    if (any_of(MBB, isFrameSetup)) {
+      F.getContext().diagnose(DiagnosticInfoUnsupported(
+          F, "the Xbox 360 function table cannot describe a prologue "
+             "outside the entry block; the function gets no entry",
+          DebugLoc(), DS_Warning));
+      return std::nullopt;
+    }
+  }
+
+  // The assembler computes the length field; a longer function would spill
+  // into the function type. Instruction sizes and alignment padding bound the
+  // length here.
+  const TargetInstrInfo *TII = MF->getSubtarget().getInstrInfo();
+  uint64_t FunctionBytes = 0;
+  for (const MachineBasicBlock &MBB : *MF) {
+    FunctionBytes += std::max<uint64_t>(MBB.getAlignment().value(), 4) - 4;
+    for (const MachineInstr &MI : MBB)
+      FunctionBytes += TII->getInstSizeInBytes(MI);
+  }
+  if (FunctionBytes / 4 > Xbox360MaxFunctionLength) {
+    F.getContext().diagnose(DiagnosticInfoUnsupported(
+        F, "the function is too long for the Xbox 360 function table",
+        DebugLoc(), DS_Error));
+    return std::nullopt;
+  }
+
+  MachineInstr *Last = nullptr;
+  uint64_t Bytes = 0;
+  uint64_t PrologBytes = 0;
+  for (MachineInstr &MI : MF->front()) {
+    Bytes += TII->getInstSizeInBytes(MI);
+    if (isFrameSetup(MI)) {
+      Last = &MI;
+      PrologBytes = Bytes;
+    }
+  }
+  if (!Last)
+    return nullptr;
+  if (PrologBytes / 4 > Xbox360MaxPrologLength) {
+    F.getContext().diagnose(DiagnosticInfoUnsupported(
+        F, "the prologue is too long for the Xbox 360 function table",
+        DebugLoc(), DS_Error));
+    return std::nullopt;
+  }
+
+  if (MCSymbol *Existing = Last->getPostInstrSymbol())
+    return Existing;
+  MCSymbol *PrologEnd = OutContext.createTempSymbol("prolog_end");
+  Last->setPostInstrSymbol(*MF, PrologEnd);
+  return PrologEnd;
+}
+
+void PPCLinuxAsmPrinter::emitXbox360FunctionTableEntry(
+    const MCSymbol *PrologEnd) {
+  const MCSymbol *End = getFunctionEnd();
+  assert(End && "ELF functions end with a label");
+  const MCSymbol *Begin = CurrentFnSym;
+  MCContext &Ctx = OutContext;
+  auto Ref = [&](const MCSymbol *Symbol) {
+    return MCSymbolRefExpr::create(Symbol, Ctx);
+  };
+  auto Constant = [&](uint64_t Value) {
+    return MCConstantExpr::create(Value, Ctx);
+  };
+  auto Instructions = [&](const MCSymbol *To) {
+    return MCBinaryExpr::createLShr(
+        MCBinaryExpr::createSub(Ref(To), Ref(Begin), Ctx), Constant(2), Ctx);
+  };
+  const MCExpr *Word = MCBinaryExpr::createOr(
+      Constant(Xbox360FunctionTypeNoHandler << 30),
+      MCBinaryExpr::createShl(Instructions(End), Constant(8), Ctx), Ctx);
+  if (PrologEnd)
+    Word = MCBinaryExpr::createOr(Word, Instructions(PrologEnd), Ctx);
+
+  // The entry goes with the function's section, into its group if any.
+  const auto &Text = static_cast<const MCSectionELF &>(*MF->getSection());
+  unsigned Flags = ELF::SHF_ALLOC | ELF::SHF_LINK_ORDER;
+  StringRef Group;
+  if (const MCSymbol *Signature = Text.getGroup()) {
+    Group = Signature->getName();
+    Flags |= ELF::SHF_GROUP;
+  }
+  MCSection *Table = Ctx.getELFSection(
+      ".pdata", ELF::SHT_PROGBITS, Flags, 0, Group, Text.isComdat(),
+      Text.getUniqueID(),
+      static_cast<const MCSymbolELF *>(Text.getBeginSymbol()));
+
+  OutStreamer->pushSection();
+  OutStreamer->switchSection(Table);
+  OutStreamer->emitValueToAlignment(Align(4));
+  OutStreamer->emitValue(Ref(Begin), 4);
+  OutStreamer->emitValue(Word, 4);
+  OutStreamer->popSection();
 }
 
 char PPCLinuxAsmPrinter::ID = 0;

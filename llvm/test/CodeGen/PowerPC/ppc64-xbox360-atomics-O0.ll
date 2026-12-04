@@ -12,6 +12,7 @@ define i32 @add_i32(ptr %p, i32 %v) {
 ; TITLE-LABEL: add_i32:
 ; TITLE:       # %bb.0:
 ; TITLE-NEXT:    stwu 1, -48(1)
+; TITLE-NEXT:  .Lprolog_end0:
 ; TITLE-NEXT:    .cfi_def_cfa_offset 48
 ; TITLE-NEXT:    stw 4, 32(1) # 4-byte Folded Spill
 ; TITLE-NEXT:    stw 3, 36(1) # 4-byte Folded Spill
@@ -68,6 +69,7 @@ define i16 @umax_i16(ptr %p, i16 %v) {
 ; TITLE-LABEL: umax_i16:
 ; TITLE:       # %bb.0:
 ; TITLE-NEXT:    stwu 1, -64(1)
+; TITLE-NEXT:  .Lprolog_end1:
 ; TITLE-NEXT:    .cfi_def_cfa_offset 64
 ; TITLE-NEXT:    stw 4, 36(1) # 4-byte Folded Spill
 ; TITLE-NEXT:    mr 5, 3
@@ -188,6 +190,7 @@ define i64 @cmpxchg_i64(ptr %p, i64 %old, i64 %new) {
 ; TITLE-LABEL: cmpxchg_i64:
 ; TITLE:       # %bb.0:
 ; TITLE-NEXT:    stwu 1, -64(1)
+; TITLE-NEXT:  .Lprolog_end2:
 ; TITLE-NEXT:    .cfi_def_cfa_offset 64
 ; TITLE-NEXT:    std 5, 32(1) # 8-byte Folded Spill
 ; TITLE-NEXT:    std 4, 40(1) # 8-byte Folded Spill
@@ -267,6 +270,7 @@ define i8 @cmpxchg_i8(ptr %p, i8 %old, i8 %new) {
 ; TITLE-LABEL: cmpxchg_i8:
 ; TITLE:       # %bb.0:
 ; TITLE-NEXT:    stwu 1, -64(1)
+; TITLE-NEXT:  .Lprolog_end3:
 ; TITLE-NEXT:    .cfi_def_cfa_offset 64
 ; TITLE-NEXT:    stw 4, 32(1) # 4-byte Folded Spill
 ; TITLE-NEXT:    mr 4, 3

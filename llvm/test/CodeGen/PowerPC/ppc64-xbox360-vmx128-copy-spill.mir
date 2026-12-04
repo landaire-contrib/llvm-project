@@ -40,6 +40,7 @@ body: |
 ---
 name: far_slot
 tracksRegLiveness: true
+isSSA: false
 fixedStack:
   - { id: 0, offset: 16, size: 16, alignment: 16 }
 stack:

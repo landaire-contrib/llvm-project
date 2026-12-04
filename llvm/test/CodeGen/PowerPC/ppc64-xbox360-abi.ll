@@ -54,6 +54,7 @@ define ptr @spill_pointer(ptr %pointer) {
 ; BE:       mflr %r0
 ; BE-NEXT:  stw %r0, -8(%r1)
 ; BE-NEXT:  stwu %r1, -96(%r1)
+; BE-NEXT:  .Lprolog_end{{[0-9]+}}:
 ; BE-NEXT:  .cfi_def_cfa_offset 96
 ; BE-NEXT:  .cfi_offset lr, -8
 ; BE-NEXT:  ld %r3, 0(%r3)
@@ -78,6 +79,7 @@ define i64 @call_loaded_i64(ptr %address) {
 ; BE:       mflr %r0
 ; BE-NEXT:  stw %r0, -8(%r1)
 ; BE-NEXT:  stwu %r1, -96(%r1)
+; BE-NEXT:  .Lprolog_end{{[0-9]+}}:
 ; BE-NEXT:  .cfi_def_cfa_offset 96
 ; BE-NEXT:  .cfi_offset lr, -8
 ; BE-NEXT:  mtctr %r3
@@ -171,6 +173,7 @@ define void @clobber_r14() {
 ; BE:       mfcr %r12
 ; BE-NEXT:  stw %r12, -4(%r1)
 ; BE-NEXT:  stwu %r1, -32(%r1)
+; BE-NEXT:  .Lprolog_end{{[0-9]+}}:
 ; BE-NEXT:  .cfi_def_cfa_offset 32
 ; BE-NEXT:  .cfi_offset cr2, -4
 ; BE:       addi %r1, %r1, 32
@@ -227,6 +230,7 @@ define void @clobber_f31_r30() {
 ; BE:       mflr %r0
 ; BE-NEXT:  stw %r0, -8(%r1)
 ; BE-NEXT:  stwu %r1, -96(%r1)
+; BE-NEXT:  .Lprolog_end{{[0-9]+}}:
 ; BE-NEXT:  .cfi_def_cfa_offset 96
 ; BE-NEXT:  .cfi_offset lr, -8
 ; BE-NEXT:  addi %r3, %r1, 80

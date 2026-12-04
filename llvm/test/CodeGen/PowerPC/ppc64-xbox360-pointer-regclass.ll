@@ -14,7 +14,7 @@ define i32 @asm_memory_operand(ptr %p) {
 ; The frame exceeds the 16-bit displacement range, so local stack slot
 ; allocation materializes a frame base register.
 ; CHECK-LABEL: large_frame_copy:
-; CHECK:       stwu %r0, -4096(%r1)
+; CHECK:       stwux %r1, %r1, %r{{[0-9]+}}
 ; CHECK:       add [[BASE:%r[0-9]+]], %r1, [[BASE]]
 ; CHECK:       ld [[WORD:%r[0-9]+]], 24([[BASE]])
 ; CHECK:       std [[WORD]], 24(%r3)

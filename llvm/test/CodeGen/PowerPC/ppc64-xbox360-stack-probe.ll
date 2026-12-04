@@ -3,7 +3,8 @@
 
 ; Each Xbox 360 thread stack is guarded by a single unmapped 4 KiB page, so
 ; frames larger than 4096 bytes and dynamic allocations touch every page from
-; the top down.
+; the top down. A large frame's pages are touched below the stack pointer and
+; the frame is claimed by one update, which the kernel's unwinder undoes.
 
 declare void @use(ptr)
 
@@ -12,6 +13,7 @@ declare void @use(ptr)
 ; CHECK:       mflr %r0
 ; CHECK-NEXT:  stw %r0, -8(%r1)
 ; CHECK-NEXT:  stwu %r1, -4096(%r1)
+; CHECK-NEXT:  .Lprolog_end0:
 ; CHECK-NEXT:  .cfi_def_cfa_offset 4096
 
 define void @frame_4096() {
@@ -23,12 +25,10 @@ define void @frame_4096() {
 ; CHECK-LABEL: frame_8k:
 ; CHECK:       mflr %r0
 ; CHECK-NEXT:  stw %r0, -8(%r1)
-; CHECK-NEXT:  mr %r0, %r1
-; CHECK-NEXT:  .cfi_def_cfa r0, 0
-; CHECK-NEXT:  stwu %r0, -96(%r1)
-; CHECK-NEXT:  stwu %r0, -4096(%r1)
-; CHECK-NEXT:  stwu %r0, -4096(%r1)
-; CHECK-NEXT:  .cfi_def_cfa_register r1
+; CHECK-NEXT:  stw %r0, -4096(%r1)
+; CHECK-NEXT:  stw %r0, -8192(%r1)
+; CHECK-NEXT:  stwu %r1, -8288(%r1)
+; CHECK-NEXT:  .Lprolog_end1:
 ; CHECK-NEXT:  .cfi_def_cfa_offset 8288
 ; CHECK:       addi %r1, %r1, 8288
 ; CHECK-NEXT:  lwz %r0, -8(%r1)
@@ -39,13 +39,17 @@ define void @frame_8k() {
   ret void
 }
 
+; Touches beyond the reach of a displacement go through r12, and a frame larger
+; than 32 KiB is claimed by stwux.
 ; CHECK-LABEL: frame_64k:
-; CHECK:       stwu %r0, -{{[0-9]+}}(%r1)
-; CHECK-NEXT:  li %r12, 16
-; CHECK-NEXT:  mtctr %r12
-; CHECK-NEXT:  .LBB{{[0-9_]+}}:
-; CHECK-NEXT:  stwu %r0, -4096(%r1)
-; CHECK-NEXT:  bdnz .LBB
+; CHECK:       addis %r12, %r1, -1
+; CHECK:       stw %r0, -32768(%r1)
+; CHECK-NEXT:  stw %r0, 28672(%r12)
+; CHECK:       stw %r0, 0(%r12)
+; CHECK-NEXT:  lis %r0, -2
+; CHECK-NEXT:  ori %r0, %r0, 65440
+; CHECK-NEXT:  stwux %r1, %r1, %r0
+; CHECK-NEXT:  .Lprolog_end2:
 ; CHECK:       lwz %r1, 0(%r1)
 
 define void @frame_64k() {
@@ -68,12 +72,14 @@ define void @dynamic_alloca(i32 %size) {
   ret void
 }
 
-; Realigned frames probe with 32-bit compares and stores.
+; A realigned frame touches the pages that the realignment may add as well.
 ; CHECK-LABEL: aligned_8k:
-; CHECK:       clrlwi %r12, %r1, 26
-; CHECK:       cmpwi %r12, -4096
-; CHECK:       stwu %r30, -4096(%r1)
-; CHECK:       stwux %r30, %r1, %r12
+; CHECK:       mr %r30, %r1
+; CHECK:       stw %r0, -4096(%r1)
+; CHECK-NEXT:  stw %r0, -8192(%r1)
+; CHECK-NEXT:  clrlwi %r0, %r1, 26
+; CHECK-NEXT:  subfic %r0, %r0, -8384
+; CHECK-NEXT:  stwux %r1, %r1, %r0
 ; CHECK:       mr %r1, %r30
 
 define void @aligned_8k() {

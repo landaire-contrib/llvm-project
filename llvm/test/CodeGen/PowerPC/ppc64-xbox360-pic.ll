@@ -34,6 +34,7 @@ declare void @callee()
 ; CHECK-NEXT:  std %r30, -24(%r1)
 ; CHECK-NEXT:  stw %r0, -8(%r1)
 ; CHECK-NEXT:  stwu %r1, -48(%r1)
+; CHECK-NEXT:  .Lprolog_end{{[0-9]+}}:
 ; CHECK-NEXT:  .cfi_def_cfa_offset 48
 ; CHECK-NEXT:  .cfi_offset r30, -24
 ; CHECK-NEXT:  .cfi_offset lr, -8
@@ -116,6 +117,7 @@ define i32 @call_indirect(ptr %target, i32 %value) {
 ; CHECK-NEXT:  std %r30, -24(%r1)
 ; CHECK-NEXT:  stw %r0, -8(%r1)
 ; CHECK-NEXT:  stwu %r1, -112(%r1)
+; CHECK-NEXT:  .Lprolog_end{{[0-9]+}}:
 ; CHECK-NEXT:  .cfi_def_cfa_offset 112
 ; CHECK-NEXT:  .cfi_offset r30, -24
 ; CHECK-NEXT:  .cfi_offset lr, -8

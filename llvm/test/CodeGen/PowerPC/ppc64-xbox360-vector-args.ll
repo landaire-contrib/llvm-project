@@ -83,6 +83,7 @@ define void @call20(ptr %p, ptr %o) {
 ; ALTIVEC-NEXT:    mflr %r0
 ; ALTIVEC-NEXT:    stw %r0, -8(%r1)
 ; ALTIVEC-NEXT:    stwu %r1, -416(%r1)
+; ALTIVEC-NEXT:  .Lprolog_end0:
 ; ALTIVEC-NEXT:    .cfi_def_cfa_offset 416
 ; ALTIVEC-NEXT:    .cfi_offset lr, -8
 ; ALTIVEC-NEXT:    lvx %v1, 0, %r3
@@ -124,6 +125,7 @@ define void @call20(ptr %p, ptr %o) {
 ; VMX128-NEXT:    mflr %r0
 ; VMX128-NEXT:    stw %r0, -8(%r1)
 ; VMX128-NEXT:    stwu %r1, -416(%r1)
+; VMX128-NEXT:  .Lprolog_end0:
 ; VMX128-NEXT:    .cfi_def_cfa_offset 416
 ; VMX128-NEXT:    .cfi_offset lr, -8
 ; VMX128-NEXT:    lvx128 %v1, 0, %r3
@@ -174,6 +176,7 @@ define void @callmix1(ptr %p, ptr %oi, ptr %of) {
 ; ALTIVEC-NEXT:    mflr %r0
 ; ALTIVEC-NEXT:    stw %r0, -8(%r1)
 ; ALTIVEC-NEXT:    stwu %r1, -160(%r1)
+; ALTIVEC-NEXT:  .Lprolog_end1:
 ; ALTIVEC-NEXT:    .cfi_def_cfa_offset 160
 ; ALTIVEC-NEXT:    .cfi_offset lr, -8
 ; ALTIVEC-NEXT:    mr %r9, %r3
@@ -199,6 +202,7 @@ define void @callmix1(ptr %p, ptr %oi, ptr %of) {
 ; VMX128-NEXT:    mflr %r0
 ; VMX128-NEXT:    stw %r0, -8(%r1)
 ; VMX128-NEXT:    stwu %r1, -160(%r1)
+; VMX128-NEXT:  .Lprolog_end1:
 ; VMX128-NEXT:    .cfi_def_cfa_offset 160
 ; VMX128-NEXT:    .cfi_offset lr, -8
 ; VMX128-NEXT:    mr %r9, %r3
@@ -233,6 +237,7 @@ define void @callmix2(ptr %p) {
 ; ALTIVEC-NEXT:    mflr %r0
 ; ALTIVEC-NEXT:    stw %r0, -8(%r1)
 ; ALTIVEC-NEXT:    stwu %r1, -384(%r1)
+; ALTIVEC-NEXT:  .Lprolog_end2:
 ; ALTIVEC-NEXT:    .cfi_def_cfa_offset 384
 ; ALTIVEC-NEXT:    .cfi_offset lr, -8
 ; ALTIVEC-NEXT:    lvx %v1, 0, %r3
@@ -279,6 +284,7 @@ define void @callmix2(ptr %p) {
 ; VMX128-NEXT:    mflr %r0
 ; VMX128-NEXT:    stw %r0, -8(%r1)
 ; VMX128-NEXT:    stwu %r1, -384(%r1)
+; VMX128-NEXT:  .Lprolog_end2:
 ; VMX128-NEXT:    .cfi_def_cfa_offset 384
 ; VMX128-NEXT:    .cfi_offset lr, -8
 ; VMX128-NEXT:    lvx128 %v1, 0, %r3
@@ -333,6 +339,7 @@ define void @callmix3(ptr %p) {
 ; ALTIVEC-NEXT:    mflr %r0
 ; ALTIVEC-NEXT:    stw %r0, -8(%r1)
 ; ALTIVEC-NEXT:    stwu %r1, -144(%r1)
+; ALTIVEC-NEXT:  .Lprolog_end3:
 ; ALTIVEC-NEXT:    .cfi_def_cfa_offset 144
 ; ALTIVEC-NEXT:    .cfi_offset lr, -8
 ; ALTIVEC-NEXT:    lvx %v1, 0, %r3
@@ -358,6 +365,7 @@ define void @callmix3(ptr %p) {
 ; VMX128-NEXT:    mflr %r0
 ; VMX128-NEXT:    stw %r0, -8(%r1)
 ; VMX128-NEXT:    stwu %r1, -144(%r1)
+; VMX128-NEXT:  .Lprolog_end3:
 ; VMX128-NEXT:    .cfi_def_cfa_offset 144
 ; VMX128-NEXT:    .cfi_offset lr, -8
 ; VMX128-NEXT:    lvx128 %v1, 0, %r3
@@ -392,6 +400,7 @@ define void @callmix4(ptr %p) {
 ; ALTIVEC-NEXT:    mflr %r0
 ; ALTIVEC-NEXT:    stw %r0, -8(%r1)
 ; ALTIVEC-NEXT:    stwu %r1, -400(%r1)
+; ALTIVEC-NEXT:  .Lprolog_end4:
 ; ALTIVEC-NEXT:    .cfi_def_cfa_offset 400
 ; ALTIVEC-NEXT:    .cfi_offset lr, -8
 ; ALTIVEC-NEXT:    lvx %v1, 0, %r3
@@ -431,6 +440,7 @@ define void @callmix4(ptr %p) {
 ; VMX128-NEXT:    mflr %r0
 ; VMX128-NEXT:    stw %r0, -8(%r1)
 ; VMX128-NEXT:    stwu %r1, -400(%r1)
+; VMX128-NEXT:  .Lprolog_end4:
 ; VMX128-NEXT:    .cfi_def_cfa_offset 400
 ; VMX128-NEXT:    .cfi_offset lr, -8
 ; VMX128-NEXT:    lvx128 %v1, 0, %r3
@@ -494,6 +504,7 @@ define void @cSV(ptr %p, ptr %q) {
 ; ALTIVEC-NEXT:    mflr %r0
 ; ALTIVEC-NEXT:    stw %r0, -8(%r1)
 ; ALTIVEC-NEXT:    stwu %r1, -144(%r1)
+; ALTIVEC-NEXT:  .Lprolog_end5:
 ; ALTIVEC-NEXT:    .cfi_def_cfa_offset 144
 ; ALTIVEC-NEXT:    .cfi_offset lr, -8
 ; ALTIVEC-NEXT:    lvx %v1, 0, %r4
@@ -513,6 +524,7 @@ define void @cSV(ptr %p, ptr %q) {
 ; VMX128-NEXT:    mflr %r0
 ; VMX128-NEXT:    stw %r0, -8(%r1)
 ; VMX128-NEXT:    stwu %r1, -144(%r1)
+; VMX128-NEXT:  .Lprolog_end5:
 ; VMX128-NEXT:    .cfi_def_cfa_offset 144
 ; VMX128-NEXT:    .cfi_offset lr, -8
 ; VMX128-NEXT:    lvx128 %v1, 0, %r4
@@ -538,6 +550,7 @@ define void @tSV(i32 %i, ptr byval(%struct.S16) align 16 %s, <4 x float> %v, i32
 ; CHECK-NEXT:    mflr %r0
 ; CHECK-NEXT:    stw %r0, -8(%r1)
 ; CHECK-NEXT:    stwu %r1, -96(%r1)
+; CHECK-NEXT:  .Lprolog_end6:
 ; CHECK-NEXT:    .cfi_def_cfa_offset 96
 ; CHECK-NEXT:    .cfi_offset lr, -8
 ; CHECK-NEXT:    addi %r3, %r1, 128
@@ -564,6 +577,7 @@ define void @takeva3(<4 x float> %a, i32 %n, ...) {
 ; CHECK-NEXT:    mflr %r0
 ; CHECK-NEXT:    stw %r0, -8(%r1)
 ; CHECK-NEXT:    stwu %r1, -96(%r1)
+; CHECK-NEXT:  .Lprolog_end7:
 ; CHECK-NEXT:    .cfi_def_cfa_offset 96
 ; CHECK-NEXT:    .cfi_offset lr, -8
 ; CHECK-NEXT:    addi %r3, %r1, 136
@@ -599,6 +613,7 @@ define void @use_ret(ptr %p) {
 ; ALTIVEC-NEXT:    .cfi_offset lr, -8
 ; ALTIVEC-NEXT:    .cfi_offset r30, -24
 ; ALTIVEC-NEXT:    std %r30, 88(%r1) # 8-byte Folded Spill
+; ALTIVEC-NEXT:  .Lprolog_end8:
 ; ALTIVEC-NEXT:    mr %r30, %r3
 ; ALTIVEC-NEXT:    bl get
 ; ALTIVEC-NEXT:    stvx %v1, 0, %r30
@@ -617,6 +632,7 @@ define void @use_ret(ptr %p) {
 ; VMX128-NEXT:    .cfi_offset lr, -8
 ; VMX128-NEXT:    .cfi_offset r30, -24
 ; VMX128-NEXT:    std %r30, 88(%r1) # 8-byte Folded Spill
+; VMX128-NEXT:  .Lprolog_end8:
 ; VMX128-NEXT:    mr %r30, %r3
 ; VMX128-NEXT:    bl get
 ; VMX128-NEXT:    stvx128 %v1, 0, %r30
