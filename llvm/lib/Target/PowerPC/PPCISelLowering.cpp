@@ -3060,10 +3060,10 @@ bool PPCTargetLowering::getPreIndexedAddressParts(SDNode *N, SDValue &Base,
 
   if (LoadSDNode *LD = dyn_cast<LoadSDNode>(N)) {
     // PPC64 doesn't have lwau, but it does have lwaux.  Reject preinc load of
-    // sext i32 to i64 when addr mode is r+i.
+    // sext i32 to i64 when addr mode is r+i.  The displacement may be either
+    // an immediate or the low part of a symbol address.
     if (LD->getValueType(0) == MVT::i64 && LD->getMemoryVT() == MVT::i32 &&
-        LD->getExtensionType() == ISD::SEXTLOAD &&
-        isa<ConstantSDNode>(Offset))
+        LD->getExtensionType() == ISD::SEXTLOAD)
       return false;
   }
 
