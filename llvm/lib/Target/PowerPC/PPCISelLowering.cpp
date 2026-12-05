@@ -14478,14 +14478,16 @@ PPCTargetLowering::emitEHSjLjSetJmp(MachineInstr &MI,
 
   // Naked functions never have a base pointer, and so we use r1. For all
   // other functions, this decision must be delayed until during PEI.
+  // The buffer holds pointer-sized slots, which are narrower than the GPRs
+  // with 64-bit code under a 32-bit ABI.
+  const bool Is64BitPtr = PVT == MVT::i64;
   unsigned BaseReg;
   if (MF->getFunction().hasFnAttribute(Attribute::Naked))
-    BaseReg = Subtarget.isPPC64() ? PPC::X1 : PPC::R1;
+    BaseReg = Is64BitPtr ? PPC::X1 : PPC::R1;
   else
-    BaseReg = Subtarget.isPPC64() ? PPC::BP8 : PPC::BP;
+    BaseReg = Is64BitPtr ? PPC::BP8 : PPC::BP;
 
-  MIB = BuildMI(*thisMBB, MI, DL,
-                TII->get(Subtarget.isPPC64() ? PPC::STD : PPC::STW))
+  MIB = BuildMI(*thisMBB, MI, DL, TII->get(Is64BitPtr ? PPC::STD : PPC::STW))
             .addReg(BaseReg)
             .addImm(BPOffset)
             .addReg(BufReg)
@@ -14506,23 +14508,15 @@ PPCTargetLowering::emitEHSjLjSetJmp(MachineInstr &MI,
 
   // mainMBB:
   //  mainDstReg = 0
-  MIB =
-      BuildMI(mainMBB, DL,
-              TII->get(Subtarget.isPPC64() ? PPC::MFLR8 : PPC::MFLR), LabelReg);
+  MIB = BuildMI(mainMBB, DL, TII->get(Is64BitPtr ? PPC::MFLR8 : PPC::MFLR),
+                LabelReg);
 
   // Store IP
-  if (Subtarget.isPPC64()) {
-    MIB = BuildMI(mainMBB, DL, TII->get(PPC::STD))
+  MIB = BuildMI(mainMBB, DL, TII->get(Is64BitPtr ? PPC::STD : PPC::STW))
             .addReg(LabelReg)
             .addImm(LabelOffset)
-            .addReg(BufReg);
-  } else {
-    MIB = BuildMI(mainMBB, DL, TII->get(PPC::STW))
-            .addReg(LabelReg)
-            .addImm(LabelOffset)
-            .addReg(BufReg);
-  }
-  MIB.cloneMemRefs(MI);
+            .addReg(BufReg)
+            .cloneMemRefs(MI);
 
   BuildMI(mainMBB, DL, TII->get(PPC::LI), mainDstReg).addImm(0);
   mainMBB->addSuccessor(sinkMBB);
