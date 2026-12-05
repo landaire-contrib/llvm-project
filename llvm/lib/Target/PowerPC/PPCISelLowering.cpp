@@ -1477,7 +1477,8 @@ PPCTargetLowering::PPCTargetLowering(const PPCTargetMachine &TM,
   else
     setMaxAtomicSizeInBitsSupported(32);
 
-  setStackPointerRegisterToSaveRestore(isPPC64 ? PPC::X1 : PPC::R1);
+  setStackPointerRegisterToSaveRestore(Subtarget.has64BitAddresses() ? PPC::X1
+                                                                     : PPC::R1);
 
   // We have target-specific dag combine patterns for the following nodes:
   setTargetDAGCombine({ISD::AND, ISD::ADD, ISD::XOR, ISD::SHL, ISD::SRA,
@@ -8382,8 +8383,7 @@ SDValue PPCTargetLowering::LowerSTACKRESTORE(SDValue Op,
   EVT PtrVT = getPointerTy(DAG.getDataLayout());
 
   // Construct the stack pointer operand.
-  bool isPPC64 = Subtarget.isPPC64();
-  unsigned SP = isPPC64 ? PPC::X1 : PPC::R1;
+  unsigned SP = Subtarget.has64BitAddresses() ? PPC::X1 : PPC::R1;
   SDValue StackPtr = DAG.getRegister(SP, PtrVT);
 
   // Get the operands for the STACKRESTORE.
