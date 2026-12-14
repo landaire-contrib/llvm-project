@@ -25,8 +25,8 @@ define <4 x float> @keep1(<4 x float> %a) {
 ; VMX128-LABEL: keep1:
 ; VMX128:       # %bb.0:
 ; VMX128-NEXT:    mflr %r0
-; VMX128-NEXT:    li %r12, -32
 ; VMX128-NEXT:    stw %r0, -8(%r1)
+; VMX128-NEXT:    li %r12, -32
 ; VMX128-NEXT:    stvx128 %v127, %r1, %r12
 ; VMX128-NEXT:    .cfi_offset v127, -32
 ; VMX128-NEXT:    stwu %r1, -128(%r1)
@@ -97,8 +97,8 @@ define void @keepmix() {
 ; VMX128-LABEL: keepmix:
 ; VMX128:       # %bb.0:
 ; VMX128-NEXT:    mflr %r0
-; VMX128-NEXT:    li %r12, -96
 ; VMX128-NEXT:    stw %r0, -8(%r1)
+; VMX128-NEXT:    li %r12, -96
 ; VMX128-NEXT:    stvx128 %v125, %r1, %r12
 ; VMX128-NEXT:    .cfi_offset v125, -96
 ; VMX128-NEXT:    li %r12, -80
@@ -115,13 +115,13 @@ define void @keepmix() {
 ; VMX128-NEXT:    .cfi_offset r30, -24
 ; VMX128-NEXT:    .cfi_offset r31, -16
 ; VMX128-NEXT:    .cfi_offset f31, -48
-; VMX128-NEXT:    li %r3, 0
 ; VMX128-NEXT:    std %r28, 136(%r1) # 8-byte Folded Spill
 ; VMX128-NEXT:    std %r29, 144(%r1) # 8-byte Folded Spill
 ; VMX128-NEXT:    std %r30, 152(%r1) # 8-byte Folded Spill
 ; VMX128-NEXT:    std %r31, 160(%r1) # 8-byte Folded Spill
 ; VMX128-NEXT:    stfd %f31, 128(%r1) # 8-byte Folded Spill
 ; VMX128-NEXT:  .Lprolog_end2:
+; VMX128-NEXT:    li %r3, 0
 ; VMX128-NEXT:    #APP
 ; VMX128-NEXT:    #NO_APP
 ; VMX128-NEXT:    bl use
@@ -153,13 +153,13 @@ define void @keepmix() {
 ; ALTIVEC-NEXT:    .cfi_offset r30, -24
 ; ALTIVEC-NEXT:    .cfi_offset r31, -16
 ; ALTIVEC-NEXT:    .cfi_offset f31, -48
-; ALTIVEC-NEXT:    li %r3, 0
 ; ALTIVEC-NEXT:    std %r28, 88(%r1) # 8-byte Folded Spill
 ; ALTIVEC-NEXT:    std %r29, 96(%r1) # 8-byte Folded Spill
 ; ALTIVEC-NEXT:    std %r30, 104(%r1) # 8-byte Folded Spill
 ; ALTIVEC-NEXT:    std %r31, 112(%r1) # 8-byte Folded Spill
 ; ALTIVEC-NEXT:    stfd %f31, 80(%r1) # 8-byte Folded Spill
 ; ALTIVEC-NEXT:  .Lprolog_end1:
+; ALTIVEC-NEXT:    li %r3, 0
 ; ALTIVEC-NEXT:    #APP
 ; ALTIVEC-NEXT:    #NO_APP
 ; ALTIVEC-NEXT:    bl use
@@ -182,8 +182,8 @@ define void @keepmix_many() {
 ; VMX128-LABEL: keepmix_many:
 ; VMX128:       # %bb.0:
 ; VMX128-NEXT:    mflr %r0
-; VMX128-NEXT:    li %r12, -224
 ; VMX128-NEXT:    stw %r0, -8(%r1)
+; VMX128-NEXT:    li %r12, -224
 ; VMX128-NEXT:    stvx128 %v120, %r1, %r12
 ; VMX128-NEXT:    .cfi_offset v120, -224
 ; VMX128-NEXT:    li %r12, -112
@@ -202,7 +202,6 @@ define void @keepmix_many() {
 ; VMX128-NEXT:    .cfi_offset f29, -80
 ; VMX128-NEXT:    .cfi_offset f30, -72
 ; VMX128-NEXT:    .cfi_offset f31, -64
-; VMX128-NEXT:    li %r3, 0
 ; VMX128-NEXT:    std %r26, 248(%r1) # 8-byte Folded Spill
 ; VMX128-NEXT:    std %r27, 256(%r1) # 8-byte Folded Spill
 ; VMX128-NEXT:    std %r28, 264(%r1) # 8-byte Folded Spill
@@ -214,6 +213,7 @@ define void @keepmix_many() {
 ; VMX128-NEXT:    stfd %f30, 232(%r1) # 8-byte Folded Spill
 ; VMX128-NEXT:    stfd %f31, 240(%r1) # 8-byte Folded Spill
 ; VMX128-NEXT:  .Lprolog_end3:
+; VMX128-NEXT:    li %r3, 0
 ; VMX128-NEXT:    #APP
 ; VMX128-NEXT:    #NO_APP
 ; VMX128-NEXT:    bl use
@@ -253,7 +253,6 @@ define void @keepmix_many() {
 ; ALTIVEC-NEXT:    .cfi_offset f29, -80
 ; ALTIVEC-NEXT:    .cfi_offset f30, -72
 ; ALTIVEC-NEXT:    .cfi_offset f31, -64
-; ALTIVEC-NEXT:    li %r3, 0
 ; ALTIVEC-NEXT:    std %r26, 120(%r1) # 8-byte Folded Spill
 ; ALTIVEC-NEXT:    std %r27, 128(%r1) # 8-byte Folded Spill
 ; ALTIVEC-NEXT:    std %r28, 136(%r1) # 8-byte Folded Spill
@@ -265,6 +264,7 @@ define void @keepmix_many() {
 ; ALTIVEC-NEXT:    stfd %f30, 104(%r1) # 8-byte Folded Spill
 ; ALTIVEC-NEXT:    stfd %f31, 112(%r1) # 8-byte Folded Spill
 ; ALTIVEC-NEXT:  .Lprolog_end2:
+; ALTIVEC-NEXT:    li %r3, 0
 ; ALTIVEC-NEXT:    #APP
 ; ALTIVEC-NEXT:    #NO_APP
 ; ALTIVEC-NEXT:    bl use
@@ -318,8 +318,8 @@ define void @big() {
 ; VMX128-LABEL: big:
 ; VMX128:       # %bb.0:
 ; VMX128-NEXT:    mflr %r0
-; VMX128-NEXT:    li %r12, -80
 ; VMX128-NEXT:    stw %r0, -8(%r1)
+; VMX128-NEXT:    li %r12, -80
 ; VMX128-NEXT:    stvx128 %v124, %r1, %r12
 ; VMX128-NEXT:    .cfi_offset v124, -80
 ; VMX128-NEXT:    li %r12, -64
@@ -394,9 +394,9 @@ define <4 x float> @dyn(<4 x float> %a, i32 %n) {
 ; VMX128-LABEL: dyn:
 ; VMX128:       # %bb.0:
 ; VMX128-NEXT:    mflr %r0
-; VMX128-NEXT:    li %r12, -32
 ; VMX128-NEXT:    std %r31, -16(%r1)
 ; VMX128-NEXT:    stw %r0, -8(%r1)
+; VMX128-NEXT:    li %r12, -32
 ; VMX128-NEXT:    stvx128 %v127, %r1, %r12
 ; VMX128-NEXT:    .cfi_offset v127, -32
 ; VMX128-NEXT:    stwu %r1, -144(%r1)

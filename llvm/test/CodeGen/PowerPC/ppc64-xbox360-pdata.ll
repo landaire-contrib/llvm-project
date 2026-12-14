@@ -88,6 +88,23 @@ define linkonce_odr void @grouped(i32 %a) comdat {
   ret void
 }
 
+; The scheduler keeps the function body out of the prologue, so its length
+; does not grow with the body.
+define void @scheduled(ptr %p) {
+; CHECK-LABEL: scheduled:
+; CHECK:         stwu 1, -96(1)
+; CHECK-COUNT-8: std {{[0-9]+}}, {{[0-9]+}}(1)
+; CHECK-NEXT:  .Lprolog_end4:
+; CHECK-NEXT:    ld 4, 0(3)
+  %q = getelementptr i64, ptr %p, i32 1
+  %a = load i64, ptr %p
+  %b = load i64, ptr %q
+  %c = mul i64 %a, %b
+  %d = add i64 %c, %a
+  call void asm sideeffect "", "r,~{r24},~{r25},~{r26},~{r27},~{r28},~{r29},~{r30},~{r31}"(i64 %d)
+  ret void
+}
+
 ; SECTIONS:      [ 3] .text.leaf
 ; SECTIONS-NEXT: [ 4] .pdata PROGBITS {{.*}} AL 3 0 4
 ; SECTIONS:      [[#GROUPED:]]] .text.grouped
@@ -98,19 +115,21 @@ define linkonce_odr void @grouped(i32 %a) comdat {
 ; SECTIONS-NEXT: 00000000 {{.*}} R_PPC_ADDR32 {{.*}} leaf + 0
 
 ; leaf: 2 instructions, no prologue. saves: 10 instructions, 4 of prologue.
-; early_return: 12 instructions, 5 of prologue, with the compare that the
-; scheduler moves into it. millicode: 6 instructions, 3 of prologue. grouped:
-; 8 instructions, 3 of prologue.
+; early_return: 12 instructions, 4 of prologue. millicode: 6 instructions, 3
+; of prologue. grouped: 8 instructions, 3 of prologue. scheduled: 23
+; instructions, 9 of prologue.
 ; WORDS:      Contents of section .pdata:
 ; WORDS-NEXT: 0000 00000000 40000200
 ; WORDS:      Contents of section .pdata:
 ; WORDS-NEXT: 0000 00000000 40000a04
 ; WORDS:      Contents of section .pdata:
-; WORDS-NEXT: 0000 00000000 40000c05
+; WORDS-NEXT: 0000 00000000 40000c04
 ; WORDS:      Contents of section .pdata:
 ; WORDS-NEXT: 0000 00000000 40000603
 ; WORDS:      Contents of section .pdata:
 ; WORDS-NEXT: 0000 00000000 40000803
+; WORDS:      Contents of section .pdata:
+; WORDS-NEXT: 0000 00000000 40001709
 
 ; A forced shrink-wrapped prologue outside the entry block gets no entry.
 @g = global i32 0

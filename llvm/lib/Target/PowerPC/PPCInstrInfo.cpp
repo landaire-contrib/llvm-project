@@ -2225,6 +2225,16 @@ bool PPCInstrInfo::isSchedulingBoundary(const MachineInstr &MI,
   case PPC::FENCE:
     return true;
   }
+
+  // An Xbox 360 function table entry gives the prologue as the instructions
+  // from the entry to the last frame setup instruction, at most 255, which
+  // the unwinder scans for the stack update and the register saves. Keep the
+  // scheduler from moving the function body into it.
+  const Triple &TT = Subtarget.getTargetTriple();
+  if (MI.getFlag(MachineInstr::FrameSetup) && TT.getOS() == Triple::Xbox360 &&
+      TT.isPPC64ILP32ABI())
+    return true;
+
   return TargetInstrInfo::isSchedulingBoundary(MI, MBB, MF);
 }
 

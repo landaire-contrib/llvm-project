@@ -111,8 +111,8 @@ define ptr @ninth(ptr %a, ptr %b, ptr %c, ptr %d, ptr %e, ptr %f, ptr %g,
 ; HV-NEXT:     ld 31, 112(1)
 ; HV-NEXT:     addi 1, 1, 128
 ; HV-NEXT:     ld 0, -8(1)
-; ILP32:       stw 0, -8(1)
-; ILP32-NEXT:  mfcr 12
+; ILP32:       mfcr 12
+; ILP32-NEXT:  stw 0, -8(1)
 ; ILP32-NEXT:  stw 12, -4(1)
 ; ILP32-NEXT:  stwu 1, -112(1)
 ; ILP32-DAG:   std 31, 96(1)
@@ -160,9 +160,10 @@ define void @sret(ptr sret({ ptr, i32 }) %r, ptr %p) {
 ; v64-v127 are saved relative to the incoming stack pointer before the frame
 ; is claimed.
 ; CHECK-LABEL: vec:
-; CHECK:       li 12, -1040
+; HV:          li 12, -1040
 ; HV-NEXT:     std 0, -8(1)
-; ILP32-NEXT:  stw 0, -8(1)
+; ILP32:       stw 0, -8(1)
+; ILP32-NEXT:  li 12, -1040
 ; CHECK-NEXT:  stvx128 64, 1, 12
 ; CHECK-NEXT:  .cfi_offset v64, -1040
 ; CHECK-NEXT:  li 12, -32

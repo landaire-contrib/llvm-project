@@ -42,8 +42,8 @@ define void @frame_8k() {
 ; Touches beyond the reach of a displacement go through r12, and a frame larger
 ; than 32 KiB is claimed by stwux.
 ; CHECK-LABEL: frame_64k:
-; CHECK:       addis 12, 1, -1
 ; CHECK:       stw 0, -32768(1)
+; CHECK-NEXT:  addis 12, 1, -1
 ; CHECK-NEXT:  stw 0, 28672(12)
 ; CHECK:       stw 0, 0(12)
 ; CHECK-NEXT:  lis 0, -2
